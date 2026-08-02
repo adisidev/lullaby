@@ -1,0 +1,82 @@
+import Foundation
+import UniformTypeIdentifiers
+
+enum BookFormat: String, Codable, CaseIterable, Sendable {
+    case pdf
+    case epub
+
+    var displayName: String {
+        switch self {
+        case .pdf: return "PDF"
+        case .epub: return "EPUB"
+        }
+    }
+
+    static func from(url: URL) -> BookFormat? {
+        BookFormat(rawValue: url.pathExtension.lowercased())
+    }
+
+    static var importableContentTypes: [UTType] {
+        var types: [UTType] = [.pdf]
+        if let epub = UTType(filenameExtension: "epub") { types.append(epub) }
+        return types
+    }
+}
+
+/// Result of a parse: the reflowed content plus whatever metadata the file
+/// format could supply.
+struct ParsedBook: Sendable {
+    var content: BookContent
+    var title: String?
+    var author: String?
+    var coverData: Data?
+}
+
+enum ParseError: LocalizedError, Equatable {
+    case unsupportedFormat(String)
+    case unreadableFile(String)
+    case encryptedPDF
+    case noReadableText
+    case malformedEPUB(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .unsupportedFormat(let ext):
+            return "“\(ext)” files aren't supported. Import a PDF or EPUB."
+        case .unreadableFile(let name):
+            return "Couldn't open “\(name)”."
+        case .encryptedPDF:
+            return "This PDF is password-protected, so its text can't be read."
+        case .noReadableText:
+            return "No readable text found — this looks like a scanned or image-only document."
+        case .malformedEPUB(let detail):
+            return "This EPUB is malformed (\(detail))."
+        }
+    }
+}
+
+protocol BookParser: Sendable {
+    func parse(url: URL) throws -> ParsedBook
+}
+
+enum BookParsers {
+    static func parser(for format: BookFormat) -> BookParser {
+        switch format {
+        case .pdf: return PDFParser()
+        case .epub: return EPUBParser()
+        }
+    }
+
+    static func parse(url: URL, format: BookFormat) throws -> ParsedBook {
+        let parsed = try parser(for: format).parse(url: url)
+        guard !parsed.content.isEmpty else { throw ParseError.noReadableText }
+        return parsed
+    }
+
+    static func parse(url: URL) throws -> ParsedBook {
+        guard let format = BookFormat.from(url: url) else {
+            throw ParseError.unsupportedFormat(url.pathExtension)
+        }
+        return try parse(url: url, format: format)
+    }
+}
