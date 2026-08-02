@@ -1,0 +1,27 @@
+// Base.xcconfig — shared build settings for every configuration.
+//
+// Local signing identity is kept out of git. Create a `Signing.xcconfig`
+// next to this file containing your team id:
+//
+//     DEVELOPMENT_TEAM = ABCDE12345
+//
+// The include at the bottom is optional (`#include?`), so the project still
+// generates and builds — with `CODE_SIGNING_ALLOWED=NO` — when it is absent.
+//
+// Entitlements come in two flavours:
+//   *-free.entitlements  (default)  — no iCloud; signs with a free personal
+//                                     team. The app runs fully, stored
+//                                     locally, no sync.
+//   Lullaby-{macOS,iOS}.entitlements — full iCloud (CloudKit + Documents).
+//                                     Requires a paid Apple Developer team.
+//                                     Opt in from Signing.xcconfig:
+//
+//     LULLABY_ENTITLEMENTS_MACOS = Lullaby/App/Lullaby-macOS.entitlements
+//     LULLABY_ENTITLEMENTS_IOS = Lullaby/App/Lullaby-iOS.entitlements
+
+CODE_SIGN_STYLE = Automatic
+
+LULLABY_ENTITLEMENTS_MACOS = Lullaby/App/Lullaby-macOS-free.entitlements
+LULLABY_ENTITLEMENTS_IOS = Lullaby/App/Lullaby-iOS-free.entitlements
+
+#include? "Signing.xcconfig"

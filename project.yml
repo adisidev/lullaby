@@ -1,0 +1,116 @@
+name: Lullaby
+
+options:
+  bundleIdPrefix: zip.adi
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "18.0"
+    macOS: "15.0"
+  groupSortPosition: top
+  generateEmptyDirectories: false
+  minimumXcodeGenVersion: "2.42.0"
+
+configs:
+  Debug: debug
+  Release: release
+
+configFiles:
+  Debug: Base.xcconfig
+  Release: Base.xcconfig
+
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation
+    from: "0.9.0"
+  SwiftSoup:
+    url: https://github.com/scinfu/SwiftSoup
+    from: "2.7.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ALWAYS_SEARCH_USER_PATHS: NO
+    CLANG_ENABLE_MODULES: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEAD_CODE_STRIPPING: YES
+
+targets:
+  Lullaby:
+    type: application
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: Lullaby
+        excludes:
+          - "**/.DS_Store"
+    dependencies:
+      - package: ZIPFoundation
+        product: ZIPFoundation
+      - package: SwiftSoup
+        product: SwiftSoup
+    info:
+      path: Lullaby/App/Info.plist
+      properties:
+        CFBundleDisplayName: Lullaby
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.books
+        NSHumanReadableCopyright: ""
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen:
+          UIColorName: ""
+        UIBackgroundModes:
+          - audio
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        NSUbiquitousContainers:
+          iCloud.zip.adi.lullaby:
+            NSUbiquitousContainerIsDocumentScopePublic: true
+            NSUbiquitousContainerName: Lullaby
+            NSUbiquitousContainerSupportedFolderLevels: Any
+    settings:
+      base:
+        PRODUCT_NAME: Lullaby
+        PRODUCT_BUNDLE_IDENTIFIER: zip.adi.lullaby
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: $(LULLABY_ENTITLEMENTS_MACOS)
+        CODE_SIGN_ENTITLEMENTS[sdk=iphone*]: $(LULLABY_ENTITLEMENTS_IOS)
+        LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]: $(inherited) @executable_path/../Frameworks
+        LD_RUNPATH_SEARCH_PATHS[sdk=iphone*]: $(inherited) @executable_path/Frameworks
+    scheme:
+      testTargets:
+        - LullabyTests
+      gatherCoverageData: false
+
+  LullabyTests:
+    type: bundle.unit-test
+    supportedDestinations: [iOS, macOS]
+    sources:
+      - path: LullabyTests
+    dependencies:
+      - target: Lullaby
+      # The EPUB fixture is written with ZIPFoundation from the test itself.
+      - package: ZIPFoundation
+        product: ZIPFoundation
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: zip.adi.lullaby.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Lullaby.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Lullaby
+        BUNDLE_LOADER: $(TEST_HOST)
