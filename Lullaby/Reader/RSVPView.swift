@@ -7,6 +7,10 @@ import SwiftUI
 struct RSVPView: View {
     let engine: SpeechEngine
 
+    /// The measured width of the rendered word, so the ORP can be put on the
+    /// marker at whatever size `minimumScaleFactor` settled on.
+    @State private var wordWidth: Double = 0
+
     /// Optimal Recognition Point: the letter the eye should fixate on.
     static func orpIndex(forLength length: Int) -> Int {
         switch length {
@@ -15,6 +19,19 @@ struct RSVPView: View {
         case ..<10: return 2
         default: return 3
         }
+    }
+
+    /// How far to slide the whole word so its ORP letter lands on the centre
+    /// marker.
+    ///
+    /// The word is one `Text`, so it is centred as a unit and its ORP sits
+    /// wherever the letters put it. Shifting by half the difference between
+    /// what follows and what precedes moves that letter onto the middle: with
+    /// `p` glyphs before and `s` after, the ORP's own centre is
+    /// `(p − s)/2` glyphs left of the word's centre, so `(s − p)/2` glyphs of
+    /// travel puts it back. Exact because the font is monospaced.
+    static func orpOffset(prefixCount: Int, suffixCount: Int, glyphWidth: Double) -> Double {
+        Double(suffixCount - prefixCount) / 2 * glyphWidth
     }
 
     private var word: String {
@@ -64,22 +81,39 @@ struct RSVPView: View {
         .background(Color.primary.opacity(0.03))
         .accessibilityElement()
         .accessibilityLabel("Rapid reading. Current word: \(word)")
+        // Several words a second. Without `updatesFrequently` VoiceOver
+        // interrupts itself to re-read the element on every one of them, which
+        // is unusable — and the words are already being spoken aloud (v1.5 §G5).
+        .accessibilityAddTraits(.updatesFrequently)
     }
 
+    /// One `Text`, not three.
+    ///
+    /// Three side-by-side `Text`s each got their own `minimumScaleFactor`
+    /// decision, so on a long word the prefix and the suffix ended up at
+    /// different point sizes — visibly mismatched glyphs inside one word.
+    /// Concatenated, the whole word is a single run and scales as a unit; the
+    /// ORP is then slid onto the marker arithmetically.
     private var mainWord: some View {
         let split = parts
-        return HStack(spacing: 0) {
-            Text(split.prefix)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            Text(split.orp)
-                .foregroundStyle(Color.red)
-            Text(split.suffix)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .font(.system(size: 46, weight: .medium, design: .monospaced))
-        .lineLimit(1)
-        .minimumScaleFactor(0.4)
-        .padding(.horizontal, 24)
+        let glyphs = max(1, split.prefix.count + 1 + split.suffix.count)
+        let shift = Self.orpOffset(prefixCount: split.prefix.count,
+                                   suffixCount: split.suffix.count,
+                                   glyphWidth: wordWidth / Double(glyphs))
+
+        return (Text(split.prefix)
+                + Text(split.orp).foregroundStyle(Color.red)
+                + Text(split.suffix))
+            .font(.system(size: 46, weight: .medium, design: .monospaced))
+            .lineLimit(1)
+            .minimumScaleFactor(0.4)
+            .onGeometryChange(for: Double.self) { proxy in
+                proxy.size.width
+            } action: { width in
+                wordWidth = width
+            }
+            .offset(x: shift)
+            .padding(.horizontal, 24)
     }
 
     /// Thin alignment marker through the ORP letter.

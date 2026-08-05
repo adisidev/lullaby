@@ -15,9 +15,14 @@ struct ParagraphText: View, Equatable {
     /// Highlight range **relative to this paragraph**, or nil.
     let highlight: NSRange?
     let fontSize: Double
-    /// Reports where in the paragraph the user tapped, as a 0...1 fraction
-    /// of the paragraph's text.
-    var onTapFraction: (Double) -> Void = { _ in }
+    /// Reports where in the paragraph the user tapped, as a 0...1 fraction of
+    /// the paragraph's text, plus whether it was a double tap — which means
+    /// "jump here *and* start reading", where a single tap only seeks.
+    var onTap: (Double, Bool) -> Void = { _, _ in }
+    /// The paragraph's rendered height. `ReaderView` only cares whether the
+    /// paragraph being read is taller than the viewport — a paragraph that is
+    /// needs follow-along to scroll *inside* it, not just to its top.
+    var onHeightChange: (Double) -> Void = { _ in }
 
     @State private var size: CGSize = .zero
 
@@ -43,11 +48,25 @@ struct ParagraphText: View, Equatable {
                 proxy.size
             } action: { newSize in
                 size = newSize
+                onHeightChange(newSize.height)
             }
-            .onTapGesture(coordinateSpace: .local) { location in
-                onTapFraction(fraction(at: location))
-            }
+            .gesture(tapGesture)
             .accessibilityLabel(text)
+    }
+
+    /// Single tap seeks; double tap seeks *and* plays.
+    ///
+    /// The two are recognised **simultaneously**, deliberately: making the
+    /// single tap wait for the double tap to fail would put a ~250 ms delay on
+    /// every ordinary tap-to-jump. So the first tap of a double tap seeks (as
+    /// it always did) and the second one adds the play — the same order the
+    /// PDF reader's two click recognisers produce.
+    private var tapGesture: some Gesture {
+        SpatialTapGesture(count: 2, coordinateSpace: .local)
+            .onEnded { value in onTap(fraction(at: value.location), true) }
+            .simultaneously(with:
+                SpatialTapGesture(count: 1, coordinateSpace: .local)
+                    .onEnded { value in onTap(fraction(at: value.location), false) })
     }
 
     private var font: Font {
