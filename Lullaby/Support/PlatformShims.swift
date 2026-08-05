@@ -5,10 +5,39 @@ import SwiftUI
 #if os(macOS)
 import AppKit
 public typealias PlatformImage = NSImage
+public typealias PlatformColor = NSColor
 #else
 import UIKit
 public typealias PlatformImage = UIImage
+public typealias PlatformColor = UIColor
 #endif
+
+extension PlatformColor {
+    /// The colour the spoken word is painted with on a PDF page. Used as a
+    /// `PDFAnnotation(.highlight)` colour (see `PDFHighlightLayer`), which
+    /// PDFKit composites over the page, so it needs an alpha low enough for
+    /// the glyphs underneath to stay readable.
+    static var lullabyHighlight: PlatformColor {
+        #if os(macOS)
+        return NSColor.controlAccentColor.withAlphaComponent(0.45)
+        #else
+        return UIColor.tintColor.withAlphaComponent(0.45)
+        #endif
+    }
+}
+
+extension PlatformImage {
+    /// The backing `CGImage`, which is what Vision wants. `UIImage` hands one
+    /// over directly; `NSImage` is a container of representations and has to be
+    /// asked to produce one.
+    var cgImageForRecognition: CGImage? {
+        #if os(macOS)
+        return cgImage(forProposedRect: nil, context: nil, hints: nil)
+        #else
+        return cgImage
+        #endif
+    }
+}
 
 extension Image {
     /// Cross-platform initialiser so call sites don't need `#if os(...)`.

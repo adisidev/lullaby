@@ -74,6 +74,20 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        # Lets Finder, Files and the share sheet hand a book straight to the
+        # app; `LullabyApp.onOpenURL` imports it. Rank Alternate deliberately:
+        # Lullaby reads books aloud, it is not anyone's default PDF viewer.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: PDF Document
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - com.adobe.pdf
+          - CFBundleTypeName: EPUB Book
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - org.idpf.epub-container
         NSUbiquitousContainers:
           iCloud.zip.adi.lullaby:
             NSUbiquitousContainerIsDocumentScopePublic: true

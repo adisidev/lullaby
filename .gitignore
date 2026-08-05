@@ -26,3 +26,10 @@ Packages/
 
 # macOS
 .DS_Store
+
+# Downloaded PDF test corpus (tools/fetch-corpus.sh)
+TestCorpus/
+
+# Private corpus — copyrighted books that can never be redistributed, plus
+# the per-file expectations that go with them (v1.3 §2).
+PrivateCorpus/
