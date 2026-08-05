@@ -27,6 +27,18 @@ final class TimeRemainingEstimator {
         return 60.0 / (baseWordsPerMinute * m)
     }
 
+    /// Adopts a seconds-per-word value measured earlier — the per-voice
+    /// calibration restored from `VoiceCalibrationStore` (v1.3 §5). It counts
+    /// as calibrated, so the ETA and the "actual" label are honest from the
+    /// first word rather than after a minute of convergence, and live samples
+    /// keep refining it from there.
+    func adopt(secondsPerWord: Double) {
+        guard secondsPerWord.isFinite, secondsPerWord > 0 else { return }
+        self.secondsPerWord = secondsPerWord
+        isCalibrated = true
+        lastSampleTime = nil
+    }
+
     /// Drops calibration and re-seeds at `multiplier`.
     func reset(multiplier: Double? = nil) {
         if let multiplier { self.multiplier = multiplier }
