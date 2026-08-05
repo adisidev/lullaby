@@ -6,6 +6,28 @@ enum LibrarySelection: Hashable {
     case folder(PersistentIdentifier)
 }
 
+/// Folder management, in one place: the sidebar and the folder cards in the
+/// grid (v1.3 §4) are two front ends onto the same two operations, and
+/// "deleting a folder keeps its books" must mean the same thing in both.
+enum FolderActions {
+    static func rename(_ folder: Folder, to name: String, context: ModelContext) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        folder.name = trimmed
+        context.saveOrLog("renaming a folder")
+    }
+
+    /// Books survive their folder; they just become unfiled.
+    static func delete(_ folder: Folder, context: ModelContext, selection: inout LibrarySelection?) {
+        folder.books?.forEach { $0.folder = nil }
+        if selection == .folder(folder.persistentModelID) {
+            selection = .allBooks
+        }
+        context.delete(folder)
+        context.saveOrLog("deleting a folder")
+    }
+}
+
 /// Flat list of folders (no nesting in v1) plus "All Books".
 struct FolderSidebar: View {
     @Binding var selection: LibrarySelection?
@@ -89,9 +111,8 @@ struct FolderSidebar: View {
             TextField("Name", text: $renameText)
             Button("Cancel", role: .cancel) { renaming = nil }
             Button("Rename") {
-                if let folder = renaming, !renameText.isBlank {
-                    folder.name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    try? context.save()
+                if let folder = renaming {
+                    FolderActions.rename(folder, to: renameText, context: context)
                 }
                 renaming = nil
             }
@@ -102,19 +123,13 @@ struct FolderSidebar: View {
         let trimmed = newFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
             context.insert(Folder(name: trimmed))
-            try? context.save()
+            context.saveOrLog("creating a folder")
         }
         newFolderName = ""
         isAddingFolder = false
     }
 
     private func delete(_ folder: Folder) {
-        // Books survive their folder; they just become unfiled.
-        folder.books?.forEach { $0.folder = nil }
-        if selection == .folder(folder.persistentModelID) {
-            selection = .allBooks
-        }
-        context.delete(folder)
-        try? context.save()
+        FolderActions.delete(folder, context: context, selection: &selection)
     }
 }
