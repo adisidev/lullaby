@@ -1,4 +1,4 @@
-# Lullaby
+# hearsay
 
 A macOS + iOS app that reads PDFs and EPUBs aloud with native system voices,
 a follow-along word cursor, speed control, RSVP mode, folders, iCloud sync
@@ -18,10 +18,10 @@ Full behavioural spec: [`docs/SPEC.md`](docs/SPEC.md).
 
 ```sh
 xcodegen generate
-open Lullaby.xcodeproj
+open Hearsay.xcodeproj
 ```
 
-`Lullaby.xcodeproj` is **generated** and is not in git. Edit `project.yml`
+`Hearsay.xcodeproj` is **generated** and is not in git. Edit `project.yml`
 and re-run `xcodegen generate` after any change to targets, sources,
 build settings or Info.plist keys.
 
@@ -46,16 +46,16 @@ degrades to local-only storage automatically. With a paid Apple Developer
 team, opt into iCloud sync by adding to `Signing.xcconfig`:
 
 ```
-LULLABY_ENTITLEMENTS_MACOS = Lullaby/App/Lullaby-macOS.entitlements
-LULLABY_ENTITLEMENTS_IOS = Lullaby/App/Lullaby-iOS.entitlements
+HEARSAY_ENTITLEMENTS_MACOS = Hearsay/App/Hearsay-macOS.entitlements
+HEARSAY_ENTITLEMENTS_IOS = Hearsay/App/Hearsay-iOS.entitlements
 ```
 
-and registering the `iCloud.zip.adi.lullaby` container in the developer
+and registering the `iCloud.zip.adi.hearsay` container in the developer
 portal.
 
 ## Install on your Mac
 
-To use Lullaby as a normal app rather than running it from Xcode:
+To use hearsay as a normal app rather than running it from Xcode:
 
 ```sh
 tools/install-macos.sh
@@ -63,9 +63,9 @@ tools/install-macos.sh
 
 It regenerates the project, builds the **Release** configuration into its own
 derived-data directory (`build/install-dd`, gitignored), and `ditto`s the
-result into `/Applications/Lullaby.app`, replacing any previous copy
+result into `/Applications/hearsay.app`, replacing any previous copy
 atomically. Override the destination with
-`LULLABY_INSTALL_DIR=~/Applications` (useful when `/Applications` needs
+`HEARSAY_INSTALL_DIR=~/Applications` (useful when `/Applications` needs
 `sudo`).
 
 Release builds sign exactly like Debug ones: through the optional
@@ -74,7 +74,7 @@ signed to run locally, which is fine for your own machine but not for
 distribution. And with the default free-team entitlements, **iCloud stays
 off** — the installed app keeps its library and book files on the device.
 Opt into iCloud by setting a paid team's `DEVELOPMENT_TEAM` and the two
-`LULLABY_ENTITLEMENTS_*` overrides in `Signing.xcconfig` before running the
+`HEARSAY_ENTITLEMENTS_*` overrides in `Signing.xcconfig` before running the
 script.
 
 ## Verification
@@ -83,19 +83,19 @@ All three must pass:
 
 ```sh
 xcodegen generate
-xcodebuild -project Lullaby.xcodeproj -scheme Lullaby \
+xcodebuild -project Hearsay.xcodeproj -scheme Hearsay \
   -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
-xcodebuild -project Lullaby.xcodeproj -scheme Lullaby \
+xcodebuild -project Hearsay.xcodeproj -scheme Hearsay \
   -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
-xcodebuild -project Lullaby.xcodeproj -scheme Lullaby \
+xcodebuild -project Hearsay.xcodeproj -scheme Hearsay \
   -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO test
 ```
 
 ## Layout
 
 ```
-Lullaby/
-  App/        LullabyApp, AppState, SettingsView, Info.plist, entitlements
+Hearsay/
+  App/        HearsayApp, AppState, SettingsView, Info.plist, entitlements
   Models/     Book, Folder (SwiftData, CloudKit-compatible)
   Parsing/    BookContent, BookParser, PDFParser, EPUBParser
   Speech/     SpeechEngine, RateMapper, TimeRemainingEstimator, Tokenization,
@@ -105,7 +105,7 @@ Lullaby/
               VoicePicker
   Storage/    FileStore, ContentCache, Persistence
   Support/    extensions, platform shims
-LullabyTests/ parsers, offset math, rate mapping, ETA
+HearsayTests/ parsers, offset math, rate mapping, ETA
 ```
 
 ## How it works

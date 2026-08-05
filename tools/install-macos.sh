@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Build Lullaby for macOS in Release and install it into /Applications.
+# Build Hearsay for macOS in Release and install it into /Applications.
 #
 # Everything it needs is in this repo: the Xcode project is regenerated first
 # (it is gitignored), the build uses its own derived-data directory under
@@ -8,16 +8,16 @@
 # the app is replaced atomically rather than written over in place.
 #
 #   tools/install-macos.sh
-#   LULLABY_INSTALL_DIR=~/Applications tools/install-macos.sh
+#   HEARSAY_INSTALL_DIR=~/Applications tools/install-macos.sh
 #
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-APP_NAME="Lullaby.app"
-DERIVED_DATA="${LULLABY_DERIVED_DATA:-$REPO_ROOT/build/install-dd}"
-INSTALL_DIR="${LULLABY_INSTALL_DIR:-/Applications}"
+APP_NAME="hearsay.app"
+DERIVED_DATA="${HEARSAY_DERIVED_DATA:-$REPO_ROOT/build/install-dd}"
+INSTALL_DIR="${HEARSAY_INSTALL_DIR:-/Applications}"
 TARGET="$INSTALL_DIR/$APP_NAME"
 
 if command -v xcodegen >/dev/null 2>&1; then
@@ -29,13 +29,13 @@ else
   exit 1
 fi
 
-echo "==> Generating Lullaby.xcodeproj"
+echo "==> Generating Hearsay.xcodeproj"
 "$XCODEGEN" generate
 
-echo "==> Building Lullaby (Release) into $DERIVED_DATA"
+echo "==> Building Hearsay (Release) into $DERIVED_DATA"
 xcodebuild \
-  -project Lullaby.xcodeproj \
-  -scheme Lullaby \
+  -project Hearsay.xcodeproj \
+  -scheme Hearsay \
   -configuration Release \
   -destination 'platform=macOS' \
   -derivedDataPath "$DERIVED_DATA" \
@@ -53,12 +53,12 @@ fi
 
 if [ ! -w "$INSTALL_DIR" ]; then
   echo "error: $INSTALL_DIR isn't writable. Re-run with sudo, or set" >&2
-  echo "       LULLABY_INSTALL_DIR=~/Applications" >&2
+  echo "       HEARSAY_INSTALL_DIR=~/Applications" >&2
   exit 1
 fi
 
 # Replace, don't overwrite: a half-written bundle is worse than no bundle.
-STAGING="$(mktemp -d "${TMPDIR:-/tmp}/lullaby-install.XXXXXX")"
+STAGING="$(mktemp -d "${TMPDIR:-/tmp}/hearsay-install.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
 
 echo "==> Installing to $TARGET"
@@ -66,9 +66,17 @@ ditto "$APP_PATH" "$STAGING/$APP_NAME"
 rm -rf "$TARGET"
 mv "$STAGING/$APP_NAME" "$TARGET"
 
+# The app used to install as Lullaby.app; leaving the old bundle beside the
+# new one would mean two copies of the same app in /Applications.
+LEGACY_APP_NAME="Lullaby.app"
+if [ -d "$INSTALL_DIR/$LEGACY_APP_NAME" ]; then
+  echo "==> Removing the old $INSTALL_DIR/$LEGACY_APP_NAME"
+  rm -rf "${INSTALL_DIR:?}/$LEGACY_APP_NAME"
+fi
+
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$TARGET/Contents/Info.plist" 2>/dev/null || echo '?')"
 BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$TARGET/Contents/Info.plist" 2>/dev/null || echo '?')"
 
 echo
-echo "Installed Lullaby $VERSION ($BUILD) to $TARGET"
+echo "Installed hearsay $VERSION ($BUILD) to $TARGET"
 echo "Open it with:  open \"$TARGET\""

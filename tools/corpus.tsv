@@ -1,10 +1,10 @@
-# Lullaby PDF test corpus — public-domain / open-access files only.
+# Hearsay PDF test corpus — public-domain / open-access files only.
 #
 # Tab-separated: url <TAB> filename <TAB> one-line provenance note.
 # Lines starting with '#' and blank lines are ignored.
 #
 # Fetch with tools/fetch-corpus.sh (downloads into TestCorpus/, gitignored).
-# LullabyTests/CorpusTests.swift reads this manifest for the notes column:
+# HearsayTests/CorpusTests.swift reads this manifest for the notes column:
 #
 #   image-only         no text layer; since v1.2 §4 the file must come back
 #                      through the Vision OCR path with real text and word

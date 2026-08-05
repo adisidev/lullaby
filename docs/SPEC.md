@@ -1,8 +1,13 @@
-# Lullaby — spec
+# hearsay — spec
 
 A macOS + iOS app that reads PDFs and EPUBs aloud using native system voices
 (`AVSpeechSynthesizer`), with a follow-along word cursor, speed control, RSVP
 mode, folders, iCloud sync, and a live time-remaining estimate.
+
+The app was called **Lullaby** through v1.5 and was renamed **hearsay** on
+2026-08-05 — the project, target, module, source directories and bundle id
+(`zip.adi.hearsay`) all moved with it. This document has been renamed
+throughout; nothing else about the versions it describes changed.
 
 ## Product features (v1)
 
@@ -38,18 +43,18 @@ mode, folders, iCloud sync, and a live time-remaining estimate.
   mode (`SWIFT_VERSION=5.0` semantics via `swiftLanguageMode`) if Swift 6
   strict concurrency causes friction. Prefer `@MainActor` observable classes.
 - SwiftUI, `@Observable`, SwiftData. Deployment: iOS 18.0, macOS 15.0.
-- XcodeGen `project.yml` → single app target `Lullaby` with
+- XcodeGen `project.yml` → single app target `Hearsay` with
   `supportedDestinations: [iOS, macOS]`. If multiplatform-target generation
   misbehaves, fall back to two targets sharing the same sources.
-- Bundle id `zip.adi.lullaby`; iCloud container `iCloud.zip.adi.lullaby`.
+- Bundle id `zip.adi.hearsay`; iCloud container `iCloud.zip.adi.hearsay`.
 - SPM packages: ZIPFoundation (EPUB unzip), SwiftSoup (XHTML → text).
 - Signing: `CODE_SIGN_STYLE=Automatic`; `DEVELOPMENT_TEAM` comes from an
   optional gitignored `Signing.xcconfig` (document this in README/CLAUDE.md).
   CI/verification builds use `CODE_SIGNING_ALLOWED=NO`.
 
 ```
-Lullaby/
-  App/            LullabyApp.swift, AppState
+Hearsay/
+  App/            HearsayApp.swift, AppState
   Models/         Book, Folder (SwiftData)
   Parsing/        BookParser protocol, PDFParser, EPUBParser, BookContent
   Speech/         SpeechEngine, RateMapper, TimeRemainingEstimator
@@ -59,7 +64,7 @@ Lullaby/
   Support/        extensions, platform shims
 docs/SPEC.md
 project.yml, CLAUDE.md, README.md, .gitignore
-LullabyTests/     (unit tests: parsers, offset math, rate mapping, ETA)
+HearsayTests/     (unit tests: parsers, offset math, rate mapping, ETA)
 ```
 
 ## Core design
@@ -179,7 +184,7 @@ CloudKit rules: every property optional **or** defaulted, no
 ```
 
 - `ModelContainer`: try CloudKit config
-  (`cloudKitDatabase: .private("iCloud.zip.adi.lullaby")`), on throw fall
+  (`cloudKitDatabase: .private("iCloud.zip.adi.hearsay")`), on throw fall
   back to a local-only configuration. Log which mode is active; surface it
   subtly in Settings/About.
 - `FileStore`: books live in
@@ -214,7 +219,7 @@ CloudKit rules: every property optional **or** defaulted, no
 - All iCloud behavior must no-op cleanly when built with
   `CODE_SIGNING_ALLOWED=NO` (no crash, local mode).
 
-## Tests (`LullabyTests`, macOS destination is fine)
+## Tests (`HearsayTests`, macOS destination is fine)
 
 - `RateMapper`: monotonic, 1.0× → default rate, clamps.
 - ETA math: seeded + EWMA update + speed-change rescale.
@@ -229,11 +234,11 @@ CloudKit rules: every property optional **or** defaulted, no
 
 ```sh
 xcodegen generate
-xcodebuild -project Lullaby.xcodeproj -scheme Lullaby \
+xcodebuild -project Hearsay.xcodeproj -scheme Hearsay \
   -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
-xcodebuild -project Lullaby.xcodeproj -scheme Lullaby \
+xcodebuild -project Hearsay.xcodeproj -scheme Hearsay \
   -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
-xcodebuild -project Lullaby.xcodeproj -scheme Lullaby \
+xcodebuild -project Hearsay.xcodeproj -scheme Hearsay \
   -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO test   # unit tests
 ```
 
@@ -419,7 +424,7 @@ key forwarding:
   docs with page-number furniture, at least one with a PDF outline, at least
   one image-only scan for OCR). Verify every URL actually resolves before
   committing it to the manifest.
-- `LullabyTests/CorpusTests.swift` — `XCTSkip`s when `TestCorpus/` is absent
+- `HearsayTests/CorpusTests.swift` — `XCTSkip`s when `TestCorpus/` is absent
   (CI-safe). For each PDF present: parse must either succeed or throw a
   typed `ParseError`; on success assert invariants: non-empty `fullText`;
   paragraphs contiguous, non-overlapping, in-bounds; chapters sorted and
@@ -427,7 +432,7 @@ key forwarding:
   ranges (every ~200th word) round-trip clean→raw→clean to within the same
   word; tokenization covers ≥ 90% of characters. Log per-file stats
   (pages, chars, stripped-line count) so regressions are visible.
-- Corpus location resolved via `LULLABY_CORPUS_DIR` env var falling back to
+- Corpus location resolved via `HEARSAY_CORPUS_DIR` env var falling back to
   `<repo>/TestCorpus` (tests locate the repo root relative to `#filePath`).
 - **Found by the corpus:** contents-page *dot leaders*
   ("Introduction ....... ix") were entering `fullText` — 725k characters, 8%
@@ -568,7 +573,7 @@ furniture out of the first/last-2 candidate zone.
 ## 2. Private (internal) corpus
 
 Copyrighted books can't ship in `tools/corpus.tsv`. New: `PrivateCorpus/`
-(gitignored) + `LULLABY_PRIVATE_CORPUS_DIR` override. `CorpusTests` runs the
+(gitignored) + `HEARSAY_PRIVATE_CORPUS_DIR` override. `CorpusTests` runs the
 same structural invariants over every PDF found there (no baked-in
 expectations, files vary by machine) and prints the same stats line.
 Optional `PrivateCorpus/expectations.tsv` (filename → must-not-contain
@@ -613,7 +618,7 @@ card: rename, delete (books go loose, not deleted).
 ## 6. Standalone macOS install
 
 `tools/install-macos.sh`: Release build (own derived-data dir), `ditto`
-into `/Applications/Lullaby.app`, print the result. Document in README.
+into `/Applications/hearsay.app`, print the result. Document in README.
 
 ---
 
@@ -683,7 +688,7 @@ own code; this section covers the six improvements that shipped beside it.
 
 ## G1. Sleep timer
 
-The app is called Lullaby. `ControlsBar` gets a moon menu — 5 / 15 / 30 /
+Falling asleep to a book is half the point. `ControlsBar` gets a moon menu — 5 / 15 / 30 /
 60 minutes, "End of chapter" (only for a book that has chapters), and Off
 once armed — with the countdown shown beside the moon while it runs. The
 rules are pure (`Speech/SleepTimer.swift`); the engine owns only the

@@ -12,16 +12,16 @@
 //   *-free.entitlements  (default)  — no iCloud; signs with a free personal
 //                                     team. The app runs fully, stored
 //                                     locally, no sync.
-//   Lullaby-{macOS,iOS}.entitlements — full iCloud (CloudKit + Documents).
+//   Hearsay-{macOS,iOS}.entitlements — full iCloud (CloudKit + Documents).
 //                                     Requires a paid Apple Developer team.
 //                                     Opt in from Signing.xcconfig:
 //
-//     LULLABY_ENTITLEMENTS_MACOS = Lullaby/App/Lullaby-macOS.entitlements
-//     LULLABY_ENTITLEMENTS_IOS = Lullaby/App/Lullaby-iOS.entitlements
+//     HEARSAY_ENTITLEMENTS_MACOS = Hearsay/App/Hearsay-macOS.entitlements
+//     HEARSAY_ENTITLEMENTS_IOS = Hearsay/App/Hearsay-iOS.entitlements
 
 CODE_SIGN_STYLE = Automatic
 
-LULLABY_ENTITLEMENTS_MACOS = Lullaby/App/Lullaby-macOS-free.entitlements
-LULLABY_ENTITLEMENTS_IOS = Lullaby/App/Lullaby-iOS-free.entitlements
+HEARSAY_ENTITLEMENTS_MACOS = Hearsay/App/Hearsay-macOS-free.entitlements
+HEARSAY_ENTITLEMENTS_IOS = Hearsay/App/Hearsay-iOS-free.entitlements
 
 #include? "Signing.xcconfig"

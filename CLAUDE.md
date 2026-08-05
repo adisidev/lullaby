@@ -2,20 +2,20 @@
 
 ## The Xcode project is GENERATED
 
-`Lullaby.xcodeproj` is produced by [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+`Hearsay.xcodeproj` is produced by [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 from `project.yml`, and it is **gitignored**.
 
 - Edit `project.yml`, then run `xcodegen generate` (binary at
   `/opt/homebrew/bin/xcodegen`).
-- **Never edit `Lullaby.xcodeproj/project.pbxproj` directly** — every change
+- **Never edit `Hearsay.xcodeproj/project.pbxproj` directly** — every change
   is destroyed on the next generate.
-- `Lullaby/App/Info.plist` is also generated, from the `info.properties`
+- `Hearsay/App/Info.plist` is also generated, from the `info.properties`
   block in `project.yml`. Same rule: edit the yml, not the plist.
-- Entitlements files (`Lullaby/App/Lullaby-{iOS,macOS}.entitlements`) are
+- Entitlements files (`Hearsay/App/Hearsay-{iOS,macOS}.entitlements`) are
   hand-written and *are* tracked. They're wired up with
   `CODE_SIGN_ENTITLEMENTS[sdk=...]` conditionals in `project.yml`.
 - New source files are picked up automatically (the target globs the
-  `Lullaby/` directory), but the project must still be regenerated before
+  `Hearsay/` directory), but the project must still be regenerated before
   Xcode sees them.
 
 ## Verification
@@ -24,11 +24,11 @@ The three commands that must pass before any change is considered done:
 
 ```sh
 xcodegen generate
-xcodebuild -project Lullaby.xcodeproj -scheme Lullaby \
+xcodebuild -project Hearsay.xcodeproj -scheme Hearsay \
   -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
-xcodebuild -project Lullaby.xcodeproj -scheme Lullaby \
+xcodebuild -project Hearsay.xcodeproj -scheme Hearsay \
   -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
-xcodebuild -project Lullaby.xcodeproj -scheme Lullaby \
+xcodebuild -project Hearsay.xcodeproj -scheme Hearsay \
   -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO test
 ```
 
@@ -36,12 +36,12 @@ After every round of changes that passes verification, reinstall the app so
 the copy in /Applications is never stale:
 
 ```sh
-tools/install-macos.sh   # Release build → /Applications/Lullaby.app
+tools/install-macos.sh   # Release build → /Applications/hearsay.app
 ```
 
 ## The PDF test corpus
 
-`LullabyTests/CorpusTests.swift` runs the parser over real public-domain /
+`HearsayTests/CorpusTests.swift` runs the parser over real public-domain /
 open-access PDFs. The corpus is **not** in git (~120 MB) and the test
 `XCTSkip`s when it is absent, so CI stays green without it.
 
@@ -52,9 +52,9 @@ tools/fetch-corpus.sh --force      # re-download everything
 
 # run just the corpus test (~85 s; the 2882-page CONAN volume, the 940-page
 # Statistical Abstract and the two Vision scans are most of it)
-xcodebuild -project Lullaby.xcodeproj -scheme Lullaby \
+xcodebuild -project Hearsay.xcodeproj -scheme Hearsay \
   -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO \
-  test -only-testing:LullabyTests/CorpusTests
+  test -only-testing:HearsayTests/CorpusTests
 ```
 
 - The manifest is `tools/corpus.tsv` (url, filename, provenance note). Add
@@ -63,7 +63,7 @@ xcodebuild -project Lullaby.xcodeproj -scheme Lullaby \
 - The note says which dimension of the parser the file stresses — poetry,
   drama, a non-Latin script, rotated pages, an OCR'd scan, table soup. That
   is the whole point of a row; keep it specific.
-- `LULLABY_CORPUS_DIR` overrides the location for both the script and the
+- `HEARSAY_CORPUS_DIR` overrides the location for both the script and the
   test; the default is `<repo>/TestCorpus`.
 - The test prints a per-file stats line (pages, chars, paragraphs, chapters,
   stripped furniture lines, tokenizer coverage, parse time). Read it when a
@@ -101,7 +101,7 @@ Real books are copyrighted and can't go in `tools/corpus.tsv`. `PrivateCorpus/`
 is a second, **gitignored** corpus directory: drop PDFs in it and
 `CorpusTests.testPrivateCorpusParsesWithValidStructure` runs exactly the same
 structural invariants over them and prints the same stats line. Absent, it
-skips. `LULLABY_PRIVATE_CORPUS_DIR` overrides the location.
+skips. `HEARSAY_PRIVATE_CORPUS_DIR` overrides the location.
 
 Because the files vary by machine, nothing is baked into the test. Per-file
 assertions live beside the books in `PrivateCorpus/expectations.tsv` (also
@@ -120,9 +120,9 @@ Stephanus letters as `"b c d e"` (dropped lines contribute nothing, so
 surviving marginalia end up space-joined into the surrounding block).
 
 ```sh
-xcodebuild -project Lullaby.xcodeproj -scheme Lullaby \
+xcodebuild -project Hearsay.xcodeproj -scheme Hearsay \
   -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO \
-  test -only-testing:LullabyTests/CorpusTests/testPrivateCorpusParsesWithValidStructure
+  test -only-testing:HearsayTests/CorpusTests/testPrivateCorpusParsesWithValidStructure
 ```
 
 ## Conventions that matter
@@ -167,17 +167,17 @@ xcodebuild -project Lullaby.xcodeproj -scheme Lullaby \
 `Base.xcconfig` optionally includes a gitignored `Signing.xcconfig` holding
 `DEVELOPMENT_TEAM`. Don't commit a team id.
 
-Entitlements have two flavours, selected by the `LULLABY_ENTITLEMENTS_MACOS`
-/ `LULLABY_ENTITLEMENTS_IOS` settings (defaults in `Base.xcconfig`):
+Entitlements have two flavours, selected by the `HEARSAY_ENTITLEMENTS_MACOS`
+/ `HEARSAY_ENTITLEMENTS_IOS` settings (defaults in `Base.xcconfig`):
 
-- `Lullaby-{macOS,iOS}-free.entitlements` (**default**) — no iCloud, signs
+- `Hearsay-{macOS,iOS}-free.entitlements` (**default**) — no iCloud, signs
   with a free personal team. The app runs fully; storage is local-only.
-- `Lullaby-{macOS,iOS}.entitlements` — full iCloud (CloudKit + Documents).
+- `Hearsay-{macOS,iOS}.entitlements` — full iCloud (CloudKit + Documents).
   Requires a **paid** Apple Developer team; personal teams cannot sign these
   ("do not support the iCloud capability"). Opt in by overriding the two
   settings in `Signing.xcconfig`.
 
 ## Don't
 
-- Don't commit `Lullaby.xcodeproj/`, `Signing.xcconfig`, or `.DS_Store`.
+- Don't commit `Hearsay.xcodeproj/`, `Signing.xcconfig`, or `.DS_Store`.
 - Don't add features to `docs/SPEC.md`'s "out of scope" list without asking.

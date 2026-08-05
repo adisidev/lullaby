@@ -8,9 +8,9 @@
 # already on disk.
 #
 #   tools/fetch-corpus.sh
-#   LULLABY_CORPUS_DIR=/tmp/corpus tools/fetch-corpus.sh
+#   HEARSAY_CORPUS_DIR=/tmp/corpus tools/fetch-corpus.sh
 #
-# LullabyTests/CorpusTests.swift skips itself when the directory is absent, so
+# HearsayTests/CorpusTests.swift skips itself when the directory is absent, so
 # CI never needs to run this.
 
 set -u -o pipefail
@@ -18,7 +18,7 @@ set -u -o pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/.." && pwd)"
 manifest="$script_dir/corpus.tsv"
-corpus_dir="${LULLABY_CORPUS_DIR:-$repo_root/TestCorpus}"
+corpus_dir="${HEARSAY_CORPUS_DIR:-$repo_root/TestCorpus}"
 
 force=0
 verify_only=0
@@ -80,7 +80,7 @@ while IFS=$'\t' read -r url filename notes; do
   if curl --fail --location --silent --show-error \
           --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 1800 \
           --speed-limit 1024 --speed-time 60 \
-          --user-agent 'lullaby-test-corpus/1.0' \
+          --user-agent 'hearsay-test-corpus/1.0' \
           --output "$tmp" "$url"; then
     if is_pdf "$tmp"; then
       mv "$tmp" "$dest"

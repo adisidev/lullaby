@@ -1,4 +1,4 @@
-name: Lullaby
+name: Hearsay
 
 options:
   bundleIdPrefix: zip.adi
@@ -38,11 +38,11 @@ settings:
     DEAD_CODE_STRIPPING: YES
 
 targets:
-  Lullaby:
+  Hearsay:
     type: application
     supportedDestinations: [iOS, macOS]
     sources:
-      - path: Lullaby
+      - path: Hearsay
         excludes:
           - "**/.DS_Store"
     dependencies:
@@ -51,9 +51,9 @@ targets:
       - package: SwiftSoup
         product: SwiftSoup
     info:
-      path: Lullaby/App/Info.plist
+      path: Hearsay/App/Info.plist
       properties:
-        CFBundleDisplayName: Lullaby
+        CFBundleDisplayName: hearsay
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.books
@@ -75,8 +75,8 @@ targets:
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         # Lets Finder, Files and the share sheet hand a book straight to the
-        # app; `LullabyApp.onOpenURL` imports it. Rank Alternate deliberately:
-        # Lullaby reads books aloud, it is not anyone's default PDF viewer.
+        # app; `HearsayApp.onOpenURL` imports it. Rank Alternate deliberately:
+        # Hearsay reads books aloud, it is not anyone's default PDF viewer.
         CFBundleDocumentTypes:
           - CFBundleTypeName: PDF Document
             CFBundleTypeRole: Viewer
@@ -89,42 +89,47 @@ targets:
             LSItemContentTypes:
               - org.idpf.epub-container
         NSUbiquitousContainers:
-          iCloud.zip.adi.lullaby:
+          iCloud.zip.adi.hearsay:
             NSUbiquitousContainerIsDocumentScopePublic: true
-            NSUbiquitousContainerName: Lullaby
+            NSUbiquitousContainerName: hearsay
             NSUbiquitousContainerSupportedFolderLevels: Any
     settings:
       base:
-        PRODUCT_NAME: Lullaby
-        PRODUCT_BUNDLE_IDENTIFIER: zip.adi.lullaby
+        # The brand is lowercase — hearsay.app is what ships — but the Swift
+        # module keeps the usual capitalisation, so `@testable import Hearsay`
+        # reads like every other module. Without the override the module would
+        # inherit PRODUCT_NAME and be lowercase too.
+        PRODUCT_NAME: hearsay
+        PRODUCT_MODULE_NAME: Hearsay
+        PRODUCT_BUNDLE_IDENTIFIER: zip.adi.hearsay
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_STYLE: Automatic
         ENABLE_HARDENED_RUNTIME: YES
         SWIFT_EMIT_LOC_STRINGS: YES
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: $(LULLABY_ENTITLEMENTS_MACOS)
-        CODE_SIGN_ENTITLEMENTS[sdk=iphone*]: $(LULLABY_ENTITLEMENTS_IOS)
+        CODE_SIGN_ENTITLEMENTS[sdk=macosx*]: $(HEARSAY_ENTITLEMENTS_MACOS)
+        CODE_SIGN_ENTITLEMENTS[sdk=iphone*]: $(HEARSAY_ENTITLEMENTS_IOS)
         LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]: $(inherited) @executable_path/../Frameworks
         LD_RUNPATH_SEARCH_PATHS[sdk=iphone*]: $(inherited) @executable_path/Frameworks
     scheme:
       testTargets:
-        - LullabyTests
+        - HearsayTests
       gatherCoverageData: false
 
-  LullabyTests:
+  HearsayTests:
     type: bundle.unit-test
     supportedDestinations: [iOS, macOS]
     sources:
-      - path: LullabyTests
+      - path: HearsayTests
     dependencies:
-      - target: Lullaby
+      - target: Hearsay
       # The EPUB fixture is written with ZIPFoundation from the test itself.
       - package: ZIPFoundation
         product: ZIPFoundation
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: zip.adi.lullaby.tests
+        PRODUCT_BUNDLE_IDENTIFIER: zip.adi.hearsay.tests
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_STYLE: Automatic
-        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Lullaby.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Lullaby
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/hearsay.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/hearsay
         BUNDLE_LOADER: $(TEST_HOST)
