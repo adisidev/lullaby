@@ -29,7 +29,10 @@ enum Persistence {
 
     private static let logger = Logger(subsystem: "zip.adi.lullaby", category: "Persistence")
 
-    static let schema = Schema([Book.self, Folder.self])
+    /// Adding entities to a CloudKit-mirrored schema is safe (they simply
+    /// appear as new record types); the v1.4 stats models join the same
+    /// container so they inherit the same three-step degradation.
+    static let schema = Schema([Book.self, Folder.self, ListeningDay.self, AchievementState.self])
 
     /// Resolved once at launch.
     static let shared: (container: ModelContainer, mode: Mode) = make()
