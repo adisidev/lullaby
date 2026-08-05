@@ -1,0 +1,54 @@
+# Lullaby PDF test corpus — public-domain / open-access files only.
+#
+# Tab-separated: url <TAB> filename <TAB> one-line provenance note.
+# Lines starting with '#' and blank lines are ignored.
+#
+# Fetch with tools/fetch-corpus.sh (downloads into TestCorpus/, gitignored).
+# LullabyTests/CorpusTests.swift reads this manifest for the notes column:
+#
+#   image-only         no text layer; since v1.2 §4 the file must come back
+#                      through the Vision OCR path with real text and word
+#                      geometry rather than failing.
+#   ocr-pages=N        recognise only the first N pages of that scan; every
+#                      assertion then runs on the capped prefix. Only for
+#                      image-only files whose page count is not the point.
+#   coverage-floor=NN  this file may sit below the 90% tokenizer-coverage
+#                      floor, down to NN%, because its text legitimately is
+#                      not words. One file uses it; see the note.
+#   known-bug-coverage=NN
+#                      same effect, opposite meaning: the file sits below the
+#                      floor because the PARSER IS WRONG, and the row says how.
+#                      The stats line shouts about it. Delete the token (and
+#                      watch the assertion pass at 90%) when the bug is fixed.
+#                      NO ROW USES IT at present — the Statistical Abstract's
+#                      leaders were the last one, and they collapse now.
+#
+# Every row was verified before it landed: the URL resolves (following
+# redirects) to a PDF, the download opens in PDFDocument, and the whole corpus
+# passes CorpusTests. Notes say which dimension of the parser a file stresses.
+#
+# url	filename	notes
+https://arxiv.org/pdf/1706.03762	arxiv-attention-is-all-you-need.pdf	arXiv 1706.03762 (open access); two-column LaTeX paper, PDF outline, running footers.
+https://arxiv.org/pdf/1512.03385	arxiv-deep-residual-learning.pdf	arXiv 1512.03385 (open access); two-column paper with no outline, dense tables and captions.
+https://arxiv.org/pdf/quant-ph/9508027	arxiv-shor-factoring.pdf	arXiv quant-ph/9508027 (open access); single-column 1995 LaTeX, heavy maths, numbered pages.
+https://archive.org/download/spacetimeandgrav29782gut/29782-pdf.pdf	gutenberg-eddington-space-time-and-gravitation.pdf	Project Gutenberg #29782 (public domain) mirrored on the Internet Archive; text-native book, PDF outline, running headers.
+https://archive.org/download/themathematicala36884gut/36884-pdf.pdf	gutenberg-boole-mathematical-analysis-of-logic.pdf	Project Gutenberg #36884 (public domain) via the Internet Archive; short text-native book with an outline.
+https://archive.org/download/onoriginofspecie00darw/onoriginofspecie00darw.pdf	ia-darwin-origin-of-species.pdf	Internet Archive scan of Darwin, On the Origin of Species (public domain); page images WITH an OCR text layer, page-number furniture.
+https://www.irs.gov/pub/irs-pdf/i1040gi.pdf	irs-form-1040-instructions.pdf	IRS Form 1040 instructions (US Government work, public domain); multi-column tables, outline, heavy page furniture.
+https://www.irs.gov/pub/irs-pdf/p17.pdf	irs-publication-17.pdf	IRS Publication 17 (US Government work, public domain); long government document, outline, running headers.
+https://www.govinfo.gov/content/pkg/BILLS-117hr3684enr/pdf/BILLS-117hr3684enr.pdf	govinfo-hr3684-enrolled-bill.pdf	GovInfo enrolled text of H.R.3684, 117th Congress (US Government work); 1000+ pages of line-numbered legislative text, no outline.
+https://www.govinfo.gov/content/pkg/GPO-CONAN-2017/pdf/GPO-CONAN-2017.pdf	govinfo-constitution-annotated-2017.pdf	GovInfo "Constitution of the United States: Analysis and Interpretation", 2017 (US Government work); ~2900 pages, footnote-heavy. 20 MB.
+https://archive.org/download/dli.ministry.20856/1776.pdf	ia-indian-tariff-board-1949-image-only.pdf	Internet Archive / Digital Library of India scan of a 1949 Indian Tariff Board report (public domain); image-only, NO text layer — exercises the Vision OCR path.
+https://archive.org/download/theblackridersan40786gut/pg40786.pdf	gutenberg-crane-black-riders-poetry.pdf	Project Gutenberg #40786, Stephen Crane "The Black Riders and Other Lines" (public domain) via the Internet Archive; free verse — very short lines that must not be joined into run-on prose nor mistaken for marginalia. Its poems are numbered in all-caps Roman, which lands in both header/footer candidate zones and must NOT be read as pagination: the numerals advance with the poems, not with the pages, and isRomanPagination is the rule that tells the two apart.
+https://archive.org/download/thedaffodilfield41466gut/pg41466.pdf	gutenberg-masefield-daffodil-fields-poetry.pdf	Project Gutenberg #41466, Masefield "The Daffodil Fields" (public domain) via the Internet Archive; narrative verse in stanzas — line-per-line layout with regular indents, the other half of the poetry case.
+https://archive.org/download/hamlet01524gut/2ws2610.pdf	gutenberg-shakespeare-hamlet.pdf	Project Gutenberg #1524, Shakespeare "Hamlet" (public domain) via the Internet Archive; drama — inline speaker labels, stage directions, and a Gutenberg licence preamble ahead of the play.
+https://archive.org/download/pgcommunitytexts17995gut/17995-pdf.pdf	gutenberg-sophocles-electra-greek.pdf	Project Gutenberg Community Texts #17995, Sophocles "Ηλέκτρα" in modern Greek (public domain) via the Internet Archive; NON-LATIN SCRIPT (Greek) plus a play's centred speaker labels. The speaker labels open a page above the same white gap a running head would, on far more than geometricRecurrence pages, and are saved only by also appearing mid-page: the body-occurrence veto is what this file tests.
+https://archive.org/download/dertrotzkopf31309gut/31309-pdf.pdf	gutenberg-rhoden-der-trotzkopf-german.pdf	Project Gutenberg #31309, Emmy von Rhoden "Der Trotzkopf" (public domain) via the Internet Archive; German novel — accented/umlauted running heads and chapter titles must not confuse furnitureKey or the page-number shapes.
+https://archive.org/download/acourseofpuremat38769gut/38769-pdf.pdf	gutenberg-hardy-pure-mathematics.pdf	Project Gutenberg #38769, G. H. Hardy "A Course of Pure Mathematics" 3rd ed. (public domain) via the Internet Archive; 587 pages of display equations, which must survive as body text rather than be classified as marginalia or footnotes. Tokenizer coverage is 89% — the missing 11% is `.,()+=−′`, i.e. the notation itself — so this row declares coverage-floor=85.
+https://nebnewspapers.unl.edu/lccn/sn99021999/1900-01-04/ed-1/seq-1.pdf	ndnp-omaha-daily-bee-1900-p1.pdf	Nebraska Newspapers (NDNP / Chronicling America mirror), Omaha Daily Bee, 4 Jan 1900, page 1 (published 1900, public domain in the US); newspaper scan WITH an OCR text layer — seven columns, decks, rules and adverts interleaved in page.string.
+https://nebnewspapers.unl.edu/lccn/sn99021999/1900-01-04/ed-1/seq-5.pdf	ndnp-omaha-daily-bee-1900-p5.pdf	The same issue, page 5 (public domain); an inside page — display advertising and stock tables rather than news columns, so the column geometry differs from page 1's.
+https://pubs.usgs.gov/wsp/0234/report.pdf	usgs-water-supply-paper-234-rotated.pdf	USGS Water-Supply Paper 234, "Papers on the conservation of water resources", 1909 (US Government work, public domain); the only ROTATED file in the corpus — 30 of its 93 pages carry /Rotate 270 for landscape statistical tables. PDFKit reports both its rects and its cropBox in UNROTATED page space, so those pages must be turned into display space before any y-based or span-based rule looks at them; unturned, the body span fitted to the 63 portrait pages deleted most of the tables as marginalia.
+https://archive.org/download/treatiseonoperat00shar_0/treatiseonoperat00shar_0.pdf	ia-sharp-surgery-1761-old-typography.pdf	Internet Archive scan of Samuel Sharp, "A Treatise on the Operations of Surgery", 1761 (public domain); 18th-century typography — the long-s comes back as "f" all through the OCR ("lefs", "ScifTars", "fome Fiftulds"), so the text is quaint and noisy and the invariants must hold anyway. 13 MB.
+https://www2.census.gov/library/publications/2011/compendia/statab/131ed/2012-statab.pdf	census-statistical-abstract-2012-tables.pdf	US Census Bureau "Statistical Abstract of the United States: 2012" (US Government work, public domain); 940 pages that are almost entirely ruled numeric tables — token soup with leader dots — plus a 38-entry outline and 40 pages of /Rotate 90 landscape tables. 32 MB, the largest file in the corpus after CONAN. Its leaders are SPACE-SEPARATED dots ("Total. . . . . 37,606") rather than contiguous ones, which is why leaderRunEnd steps over gaps of one or two spaces; 1.35 million characters of leader collapse out of fullText and coverage lands at 96%.
+https://archive.org/download/b22650635/b22650635.pdf	ia-book-of-almanacs-1851-landscape.pdf	Internet Archive (Wellcome) scan of Augustus De Morgan, "The Book of Almanacs", 1851 (public domain); every one of its 124 pages is NATIVELY LANDSCAPE (584x383 pt, no /Rotate) and carries a three-column numeric index — the other half of the rotated-page case, where the wide page is the page rather than a turned one.
+https://archive.org/download/dli.csl.3265/3265.pdf	ia-punjab-shahpur-gazetteer-1912-image-only.pdf	Internet Archive / Digital Library of India scan of "Punjab District Gazetteers, Vol. XXVI B, Shahpur District, Statistical Tables", 1912 (public domain); the second image-only file — 1912 letterpress tables from a different scanner and era than the 1949 tariff report. ocr-pages=10 keeps 169 pages of Vision out of the suite.

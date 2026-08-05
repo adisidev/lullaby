@@ -60,15 +60,32 @@ protocol BookParser: Sendable {
 }
 
 enum BookParsers {
-    static func parser(for format: BookFormat) -> BookParser {
+    /// `onOCRProgress` reports `(page, pageCount)` while an image-only PDF is
+    /// being recognised, so the importer and the reader's loading view can say
+    /// "Recognizing page 12 of 340…". It is only ever called for PDFs, only
+    /// when there is no text layer, and never on the main actor.
+    static func parser(for format: BookFormat,
+                       onOCRProgress: (@Sendable (Int, Int) -> Void)? = nil) -> BookParser {
         switch format {
-        case .pdf: return PDFParser()
-        case .epub: return EPUBParser()
+        case .pdf:
+            var parser = PDFParser()
+            parser.onOCRProgress = onOCRProgress
+            return parser
+        case .epub:
+            return EPUBParser()
         }
     }
 
-    static func parse(url: URL, format: BookFormat) throws -> ParsedBook {
-        let parsed = try parser(for: format).parse(url: url)
+    /// Throws a `ParseError` for everything the file itself can be wrong about,
+    /// and — since v1.4 — a plain `CancellationError` when the calling task is
+    /// cancelled part-way through recognising a scan. That is deliberately not
+    /// a `ParseError`: nothing is wrong with the book, and a caller that
+    /// cancelled the parse is not waiting to be told about it. Call this from
+    /// the task that owns the cancellation, or `OCRExtractor` will never see it.
+    static func parse(url: URL,
+                      format: BookFormat,
+                      onOCRProgress: (@Sendable (Int, Int) -> Void)? = nil) throws -> ParsedBook {
+        let parsed = try parser(for: format, onOCRProgress: onOCRProgress).parse(url: url)
         guard !parsed.content.isEmpty else { throw ParseError.noReadableText }
         return parsed
     }

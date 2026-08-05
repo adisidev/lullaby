@@ -30,11 +30,27 @@ struct BookContent: Codable, Hashable {
     var fullText: String
     var chapters: [Chapter]
     var paragraphs: [Paragraph]
+    /// PDFs only: translation table between the offsets above and the raw
+    /// per-page text, so the spoken word can be highlighted on the page
+    /// itself. Nil for EPUBs.
+    var pdfMap: PDFPositionMap?
+    /// Image-only PDFs only: where each OCR'd word is drawn on its page. When
+    /// this is present the "raw" offsets in `pdfMap` index the *synthetic* page
+    /// text `OCRExtractor` produced rather than `PDFPage.string` (which is
+    /// empty), and the reader must take its highlight rects and its
+    /// tap-to-jump hit-testing from here instead of from `PDFSelection`.
+    var ocrGeometry: PDFOCRGeometry?
 
-    init(fullText: String = "", chapters: [Chapter] = [], paragraphs: [Paragraph] = []) {
+    init(fullText: String = "",
+         chapters: [Chapter] = [],
+         paragraphs: [Paragraph] = [],
+         pdfMap: PDFPositionMap? = nil,
+         ocrGeometry: PDFOCRGeometry? = nil) {
         self.fullText = fullText
         self.chapters = chapters
         self.paragraphs = paragraphs
+        self.pdfMap = pdfMap
+        self.ocrGeometry = ocrGeometry
     }
 
     var utf16Length: Int { (fullText as NSString).length }
@@ -86,7 +102,11 @@ final class BookContentBuilder {
     private let text = NSMutableString()
     private var paragraphs: [Paragraph] = []
     private var chapters: [Chapter] = []
-    private var openChapter: (title: String, location: Int)?
+    /// `location` stays nil until the chapter's first paragraph is appended:
+    /// `text.length` at `beginChapter` time points *before* the paragraph
+    /// separator, and an offset inside that separator snaps backwards into the
+    /// previous chapter's last word when the engine seeks to it.
+    private var openChapter: (title: String, location: Int?)?
 
     static let paragraphSeparator = "\n\n"
 
@@ -94,12 +114,19 @@ final class BookContentBuilder {
 
     func beginChapter(title: String) {
         closeChapter()
-        openChapter = (title, text.length)
+        openChapter = (title, nil)
     }
 
     func append(paragraph raw: String, isHeading: Bool = false) {
-        let cleaned = raw.collapsingWhitespace
-        guard !cleaned.isEmpty else { return }
+        append(cleaned: raw.collapsingWhitespace, isHeading: isHeading)
+    }
+
+    /// Appends text that the caller has already cleaned, verbatim. Returns the
+    /// UTF-16 location it landed at, which is what the PDF pipeline needs to
+    /// rebase its clean↔raw segments into global coordinates.
+    @discardableResult
+    func append(cleaned: String, isHeading: Bool = false) -> Int? {
+        guard !cleaned.isEmpty else { return nil }
         if text.length > 0 {
             text.append(Self.paragraphSeparator)
         }
@@ -110,16 +137,42 @@ final class BookContentBuilder {
                                     location: location,
                                     length: length,
                                     isHeading: isHeading))
+        if openChapter?.location == nil { openChapter?.location = location }
+        return location
     }
+
+    /// Extends the paragraph most recently appended with `cleaned`, joined by
+    /// `joiner`, instead of starting a new one. Returns the UTF-16 location the
+    /// appended text landed at, or nil when there is no paragraph to extend.
+    ///
+    /// This is what a PDF page break needs. A page is not a paragraph: a word
+    /// hyphenated across the break and a sentence that simply runs on both
+    /// arrive as two blocks with nothing but the page boundary between them,
+    /// and appended as two paragraphs they are read aloud as two fragments with
+    /// a pause in the middle of a word.
+    @discardableResult
+    func append(continuation cleaned: String, joiner: String) -> Int? {
+        guard !cleaned.isEmpty, let last = paragraphs.indices.last else { return nil }
+        text.append(joiner)
+        let location = text.length
+        text.append(cleaned)
+        paragraphs[last].length = text.length - paragraphs[last].location
+        return location
+    }
+
+    /// UTF-16 length of the paragraph a continuation would extend.
+    var openParagraphLength: Int { paragraphs.last?.length ?? 0 }
 
     func closeChapter() {
         guard let open = openChapter else { return }
         openChapter = nil
-        let length = text.length - open.location
+        // No paragraphs were appended: a chapter with nothing in it.
+        guard let start = open.location else { return }
+        let length = text.length - start
         guard length > 0 else { return }
         chapters.append(Chapter(index: chapters.count,
                                 title: open.title,
-                                location: open.location,
+                                location: start,
                                 length: length))
     }
 

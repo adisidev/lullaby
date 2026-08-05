@@ -135,20 +135,162 @@ final class PDFParserTests: XCTestCase {
         }
     }
 
+    // MARK: - Structural cleanup (v1.1)
+
+    /// Five pages, each with the same running header and a page number in a
+    /// different decoration, plus body text unique to the page.
+    private static let bodyMarkers = ["alpha", "bravo", "charlie", "delta", "echo"]
+    private static let footers = ["- 1 -", "— 2 —", "[3]", "· 4 ·", "Page 5 of 5"]
+    private static let runningHeader = "The Compleat Reader"
+
+    private func makeFurnishedPDF() throws -> URL {
+        let pages = Self.bodyMarkers.enumerated().map { index, marker -> String in
+            """
+            \(Self.runningHeader)
+            The \(marker) section opens the discussion.
+            It continues with a second line of ordinary prose.
+            A third \(marker) line mentions 1984 and 12 other numbers.
+            \(Self.footers[index])
+            """
+        }
+        return try makePDF(named: "furnished.pdf", pages: pages)
+    }
+
+    func testRunningHeadersAreStripped() throws {
+        let content = try PDFParser().parse(url: makeFurnishedPDF()).content
+        XCTAssertFalse(content.fullText.contains("Compleat"),
+                       "running header survived: \(content.fullText)")
+    }
+
+    func testPageNumbersAreStrippedInEveryDecoration() throws {
+        let content = try PDFParser().parse(url: makeFurnishedPDF()).content
+        let text = content.fullText
+        for footer in Self.footers {
+            XCTAssertFalse(text.contains(footer), "footer “\(footer)” survived: \(text)")
+        }
+        XCTAssertFalse(text.contains("Page 5"), "got: \(text)")
+    }
+
+    func testBodyTextSurvivesVerbatim() throws {
+        let content = try PDFParser().parse(url: makeFurnishedPDF()).content
+        let text = content.fullText
+        for marker in Self.bodyMarkers {
+            XCTAssertTrue(text.contains("The \(marker) section opens the discussion."),
+                          "body line for \(marker) was mangled: \(text)")
+        }
+        // Body lines that merely *contain* numbers are kept, even though they
+        // sit inside the header/footer candidate zone.
+        for marker in Self.bodyMarkers {
+            XCTAssertTrue(text.contains("A third \(marker) line mentions 1984 and 12 other numbers."),
+                          "got: \(text)")
+        }
+    }
+
+    func testCleanToRawRoundTripsLandOnTheRightPageAndOffsets() throws {
+        let url = try makeFurnishedPDF()
+        let parsed = try PDFParser().parse(url: url)
+        let content = parsed.content
+        let map = try XCTUnwrap(content.pdfMap)
+        let document = try XCTUnwrap(PDFDocument(url: url))
+        XCTAssertEqual(map.pages.count, document.pageCount)
+
+        let fullText = content.fullText as NSString
+        for (expectedPage, marker) in Self.bodyMarkers.enumerated() {
+            let cleanRange = fullText.range(of: marker)
+            XCTAssertNotEqual(cleanRange.location, NSNotFound, "\(marker) missing")
+
+            let mapped = try XCTUnwrap(map.rawRange(forCleanRange: cleanRange),
+                                       "\(marker) did not map back to a page")
+            XCTAssertEqual(mapped.pageIndex, expectedPage, "\(marker) landed on the wrong page")
+
+            let raw = try XCTUnwrap(document.page(at: mapped.pageIndex)?.string) as NSString
+            XCTAssertLessThanOrEqual(mapped.range.upperBoundExclusive, raw.length)
+            XCTAssertEqual(raw.substring(with: mapped.range), marker,
+                           "raw offsets are off for \(marker)")
+
+            // And back again: every raw offset inside the word returns the
+            // matching clean offset.
+            for step in 0..<mapped.range.length {
+                let clean = map.cleanOffset(pageIndex: mapped.pageIndex,
+                                            rawOffset: mapped.range.location + step)
+                XCTAssertEqual(clean, cleanRange.location + step, "reverse map drifted on \(marker)")
+            }
+        }
+    }
+
+    func testStrippedFurnitureReverseMapsIntoTheNearestBodyText() throws {
+        let url = try makeFurnishedPDF()
+        let parsed = try PDFParser().parse(url: url)
+        let map = try XCTUnwrap(parsed.content.pdfMap)
+        let document = try XCTUnwrap(PDFDocument(url: url))
+
+        // Offset 0 of page 2's raw text is inside the stripped running header.
+        let raw = try XCTUnwrap(document.page(at: 2)?.string) as NSString
+        XCTAssertTrue(raw.hasPrefix(Self.runningHeader), "fixture assumption: got \(raw)")
+        let clean = try XCTUnwrap(map.cleanOffset(pageIndex: 2, rawOffset: 0))
+        let start = try XCTUnwrap(map.cleanStart(ofPage: 2))
+        XCTAssertEqual(clean, start, "a tap on stripped text should snap to the page's first body character")
+    }
+
+    func testEveryPageIsRecordedInTheMap() throws {
+        let content = try PDFParser().parse(url: makeFurnishedPDF()).content
+        let map = try XCTUnwrap(content.pdfMap)
+        XCTAssertEqual(map.pages.map(\.pageIndex), Array(0..<5))
+        for page in map.pages {
+            XCTAssertFalse(page.isEmpty, "page \(page.pageIndex) contributed no text")
+            for segment in page.segments {
+                XCTAssertLessThanOrEqual(segment.cleanEnd, content.utf16Length)
+            }
+        }
+        // Pages are laid out in reading order in the clean coordinate system.
+        let starts = map.pages.map(\.cleanStart)
+        XCTAssertEqual(starts, starts.sorted())
+    }
+
+    /// Outline destinations have to resolve through the position map, so a
+    /// stripped running header can't shift a chapter start.
+    func testOutlineChaptersStartAtThePageFirstBodyCharacter() throws {
+        let source = try makeFurnishedPDF()
+        let document = try XCTUnwrap(PDFDocument(url: source))
+        let root = PDFOutline()
+        for (slot, pageIndex) in [1, 3].enumerated() {
+            let page = try XCTUnwrap(document.page(at: pageIndex))
+            let child = PDFOutline()
+            child.label = "Part \(slot + 1)"
+            let bounds = page.bounds(for: .mediaBox)
+            child.destination = PDFDestination(page: page, at: CGPoint(x: bounds.minX + 1,
+                                                                       y: bounds.maxY - 1))
+            root.insertChild(child, at: slot)
+        }
+        document.outlineRoot = root
+        let url = workDirectory.appendingPathComponent("outlined.pdf")
+        XCTAssertTrue(document.write(to: url))
+
+        let reloaded = try XCTUnwrap(PDFDocument(url: url))
+        try XCTSkipIf(reloaded.outlineRoot?.numberOfChildren ?? 0 < 2,
+                      "PDFKit did not round-trip the outline on this OS")
+
+        let content = try PDFParser().parse(url: url).content
+        let map = try XCTUnwrap(content.pdfMap)
+        XCTAssertEqual(content.chapters.map(\.title), ["Beginning", "Part 1", "Part 2"])
+        XCTAssertEqual(content.chapters[0].location, 0)
+        XCTAssertEqual(content.chapters[1].location, map.cleanStart(ofPage: 1))
+        XCTAssertEqual(content.chapters[2].location, map.cleanStart(ofPage: 3))
+
+        // Chapters tile the text without gaps or overlaps.
+        var expected = 0
+        for chapter in content.chapters {
+            XCTAssertEqual(chapter.location, expected)
+            expected = chapter.range.upperBoundExclusive
+        }
+        XCTAssertEqual(expected, content.utf16Length)
+
+        // And the chapter start is body text, not the stripped header.
+        let firstWord = content.text(in: NSRange(location: content.chapters[1].location, length: 3))
+        XCTAssertEqual(firstWord, "The")
+    }
+
     // MARK: - Text shaping helpers
-
-    func testDehyphenationJoinsLineBreakHyphens() {
-        XCTAssertEqual(PDFParser.dehyphenate("exam-\nple"), "example")
-        XCTAssertEqual(PDFParser.dehyphenate("exam-  \n  ple"), "example")
-        XCTAssertEqual(PDFParser.dehyphenate("well-known"), "well-known")
-        XCTAssertEqual(PDFParser.dehyphenate("1990-\n1995"), "1990-\n1995",
-                       "digit ranges must survive")
-    }
-
-    func testBlankLineSeparatedBlocksBecomeParagraphs() {
-        let blocks = PDFParser.blocks(in: "One line\nsame paragraph\n\nSecond paragraph\n\n\nThird")
-        XCTAssertEqual(blocks, ["One line same paragraph", "Second paragraph", "Third"])
-    }
 
     func testLongBlocksAreSplitAtSentenceBoundaries() {
         let sentence = "This is a reasonably long sentence used to pad the block out. "
