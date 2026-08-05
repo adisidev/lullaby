@@ -2,7 +2,9 @@
 
 A macOS + iOS app that reads PDFs and EPUBs aloud with native system voices,
 a follow-along word cursor, speed control, RSVP mode, folders, iCloud sync
-and a live time-remaining estimate.
+and a deterministic time-remaining estimate. There is a sleep timer, voices
+can be auditioned before they are chosen, each book remembers its own voice
+and speed, and the library is searchable and sortable.
 
 Full behavioural spec: [`docs/SPEC.md`](docs/SPEC.md).
 
@@ -51,6 +53,30 @@ LULLABY_ENTITLEMENTS_IOS = Lullaby/App/Lullaby-iOS.entitlements
 and registering the `iCloud.zip.adi.lullaby` container in the developer
 portal.
 
+## Install on your Mac
+
+To use Lullaby as a normal app rather than running it from Xcode:
+
+```sh
+tools/install-macos.sh
+```
+
+It regenerates the project, builds the **Release** configuration into its own
+derived-data directory (`build/install-dd`, gitignored), and `ditto`s the
+result into `/Applications/Lullaby.app`, replacing any previous copy
+atomically. Override the destination with
+`LULLABY_INSTALL_DIR=~/Applications` (useful when `/Applications` needs
+`sudo`).
+
+Release builds sign exactly like Debug ones: through the optional
+`Signing.xcconfig` described above. With no `Signing.xcconfig` the app is
+signed to run locally, which is fine for your own machine but not for
+distribution. And with the default free-team entitlements, **iCloud stays
+off** — the installed app keeps its library and book files on the device.
+Opt into iCloud by setting a paid team's `DEVELOPMENT_TEAM` and the two
+`LULLABY_ENTITLEMENTS_*` overrides in `Signing.xcconfig` before running the
+script.
+
 ## Verification
 
 All three must pass:
@@ -72,9 +98,11 @@ Lullaby/
   App/        LullabyApp, AppState, SettingsView, Info.plist, entitlements
   Models/     Book, Folder (SwiftData, CloudKit-compatible)
   Parsing/    BookContent, BookParser, PDFParser, EPUBParser
-  Speech/     SpeechEngine, RateMapper, TimeRemainingEstimator, Tokenization
-  Library/    LibraryView, BookCard, FolderSidebar, ImportController
-  Reader/     ReaderView, ParagraphText, ControlsBar, RSVPView, VoicePicker
+  Speech/     SpeechEngine, RateMapper, TimeRemainingEstimator, Tokenization,
+              VoiceCalibration (per-voice measured pace)
+  Library/    LibraryView, BookCard, FolderCard, FolderSidebar, ImportController
+  Reader/     ReaderView, ParagraphText, ControlsBar, ChapterBrowser, RSVPView,
+              VoicePicker
   Storage/    FileStore, ContentCache, Persistence
   Support/    extensions, platform shims
 LullabyTests/ parsers, offset math, rate mapping, ETA
