@@ -753,3 +753,94 @@ means unreachable. The reader toolbar gets a `?` button on macOS (tooltip
 "Keyboard shortcuts") and a menu on iOS with "Search in Book" and "Keyboard
 Shortcuts". No new key is bound anywhere: these are buttons onto commands
 `ReaderKeyCommands` already owns.
+
+# v1.6 changes — EPUB fidelity
+
+Three things the XHTML walk did badly enough to be worth naming. All three
+live in `Parsing/EPUBParser.swift`; none of them change the PDF pipeline.
+
+## 1. `<br/>` is a line, not a space
+
+A `<br/>` used to become a space, so verse arrived as one run-on paragraph.
+It cannot simply end a paragraph either: the countless books converted from
+hard-wrapped plain text put one at the end of every line, and splitting there
+would shatter prose into one paragraph per line and read it with a pause
+after each.
+
+So `pieces(from:)` distinguishes the two by *how many* there are. A lone
+break becomes a real newline inside the paragraph — the reader shows the
+line, the synthesiser reads straight through it, and a stanza stays one
+paragraph. A run of two or more, which is how those same converted books
+write a paragraph break, starts a new paragraph. Leading and trailing breaks
+contribute nothing.
+
+Paragraph text may therefore contain `\n`. It is still one paragraph, one
+range, one entry in `BookContent.paragraphs`; `Text` renders the break and
+nothing downstream has to care.
+
+## 2. MathML is spoken or dropped, never garbled
+
+Every `<math>` was walked as prose, so a TeX `<annotation>` fallback came out
+as glyph soup. Now `spokenMath(_:)` decides:
+
+- `alttext` wins — it is what the author wrote for exactly this purpose;
+- otherwise a **flat** expression (symbols, numbers, operators in a row) is
+  folded into the sentence with a space between elements, which is how it
+  would be read anyway: `<mi>x</mi><mo>=</mo><mn>2</mn>` → "x = 2";
+- otherwise — a fraction, radical, matrix, any of `twoDimensionalMathTags` —
+  it is dropped. Read in document order those lie: one-half says "1 2".
+
+`annotation`, `annotation-xml` and `mphantom` join `skippedTags`, and the
+invisible structural operators (U+2061–U+2064, U+200B) are stripped. Scripts
+(`msup`, `msub` and friends) are deliberately *not* two-dimensional: "x 2"
+and "H 2 O" are close enough to how they are read aloud.
+
+## 3. SVG carries text
+
+SVG was skipped wholesale, which is right for a decorative drawing and wrong
+for a fixed-layout book — a comic, or a scan typeset as SVG text — where the
+whole page lives inside the element and skipping it imported the book as "no
+readable text". `svgText(_:)` keeps `<title>`, `<desc>` and `<text>` (walking
+the `<tspan>`s inside a run), one line each, and ignores the geometry. A book
+with genuinely no text layer still throws `noReadableText`, which already
+says "scanned or image-only".
+
+## 4. Inline formatting survives, behind a toggle
+
+The parser threw away every inline tag: `<em>`, `<strong>`, `<code>` and the
+rest were folded into the paragraph as plain text. Now a paragraph carries
+`[StyleRun]` — paragraph-local UTF-16 ranges plus a `TextStyle` option set of
+bold / italic / monospaced / underline — and the reader shows them.
+
+Scope, stated once so it isn't relitigated: this is **visual only**.
+`AVSpeechUtterance` has no SSML and no emphasis control, so nothing here can
+reach the voice. It is also a small fixed set of *traits*, not a stylesheet:
+fonts, sizes, colours and CSS stay discarded, because the reader owns its own
+typography and always will.
+
+- Traits accumulate down the tree (`styleTags`), so `<strong><em>` is both and
+  `<pre><code>` is monospaced once.
+- `pieces(from:)` collapses whitespace and records the spans **in one pass**.
+  It has to: collapsing a run of spaces moves every boundary after it, so runs
+  recorded against the raw markup would all be wrong by the time it is clean.
+  A joining space takes the intersection of the styles either side, so a bold
+  phrase stays one run and an underline never leaks past its word.
+- `RichText.runs(length:styles:highlight:)` is pure and tested on its own: it
+  cuts a paragraph at every boundary either the styles or the spoken-word
+  highlight introduces, unions overlapping spans, merges runs that are the
+  same, and clamps whatever nonsense a real book contains. A boundary off by
+  one here is a highlight that drifts off the word, which is the one thing in
+  this app that must never happen.
+- `ParagraphText` keeps its performance contract. With no styles it takes the
+  old path exactly — a plain `Text`, or one attributed string for the single
+  paragraph being spoken. The `Equatable` conformance gained `styles`.
+
+The toggle is `AppState.richFormattingEnabled` (UserDefaults, **on** by
+default: a book that italicises a title means it). Reader toolbar — the "More"
+menu on iOS, a `textformat` menu on macOS — shown only when the reader is
+reflowing text, since a PDF is displayed as its own pages and already has its
+formatting. Also in Settings ▸ Reader. Off passes an empty style list, which
+costs exactly what it did before.
+
+`ContentCache.version` → 6: every cached EPUB predates both the v1.6 text
+changes and the styles.

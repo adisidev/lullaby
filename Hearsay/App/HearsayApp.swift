@@ -119,6 +119,13 @@ struct SettingsView: View {
                 Text("Applies to reflowed text. PDFs are shown as their own pages, at their own size.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                Toggle("Rich formatting", isOn: $appState.richFormattingEnabled)
+                Text("""
+                    Shows the emphasis an EPUB carried — italics, bold, code — in the reflowed \
+                    text. The voice is unaffected: system speech has no emphasis to give.
+                    """)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Storage") {

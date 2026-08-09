@@ -13,6 +13,7 @@ final class AppState {
         static let rsvp = "rsvpEnabled"
         static let fontSize = "readerFontSize"
         static let librarySort = "librarySort"
+        static let richFormatting = "richFormattingEnabled"
     }
 
     private let defaults: UserDefaults
@@ -40,6 +41,15 @@ final class AppState {
         didSet { defaults.set(readerFontSize, forKey: Key.fontSize) }
     }
 
+    /// Show the emphasis an EPUB carried — bold, italic, code, underline —
+    /// in the reflowed text (v1.6 §4). On by default: a book that italicises a
+    /// title means it. Off gives the plain single-face reading the app had
+    /// before. Never affects PDFs (shown as their own pages) or the voice
+    /// (`AVSpeechUtterance` has no emphasis to give).
+    var richFormattingEnabled: Bool {
+        didSet { defaults.set(richFormattingEnabled, forKey: Key.richFormatting) }
+    }
+
     /// The library grid's order (v1.5 §G4). A window-level preference rather
     /// than a per-folder one: there is one grid.
     var librarySort: LibrarySort {
@@ -57,6 +67,9 @@ final class AppState {
         self.readerFontSize = storedFont > 0 ? storedFont : 19
         self.librarySort = defaults.string(forKey: Key.librarySort)
             .flatMap(LibrarySort.init(rawValue:)) ?? .recent
+        // Defaults to on, so `bool(forKey:)`'s "false when absent" is wrong
+        // here and the key has to be asked for by hand.
+        self.richFormattingEnabled = defaults.object(forKey: Key.richFormatting) as? Bool ?? true
         // `didSet` doesn't fire from an initializer.
         stats.setRSVPEnabled(self.rsvpEnabled)
     }

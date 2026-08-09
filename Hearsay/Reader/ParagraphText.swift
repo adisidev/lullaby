@@ -15,6 +15,11 @@ struct ParagraphText: View, Equatable {
     /// Highlight range **relative to this paragraph**, or nil.
     let highlight: NSRange?
     let fontSize: Double
+    /// Inline formatting the book carried, in paragraph-local offsets. Empty
+    /// when the book has none *or* when the reader's rich-formatting toggle is
+    /// off — the view doesn't know which, and doesn't need to. An empty list
+    /// costs exactly what it did before: one plain `Text` per paragraph.
+    var styles: [StyleRun] = []
     /// Reports where in the paragraph the user tapped, as a 0...1 fraction of
     /// the paragraph's text, plus whether it was a double tap — which means
     /// "jump here *and* start reading", where a single tap only seeks.
@@ -32,6 +37,7 @@ struct ParagraphText: View, Equatable {
             && lhs.fontSize == rhs.fontSize
             && lhs.isHeading == rhs.isHeading
             && lhs.text == rhs.text
+            && lhs.styles == rhs.styles
     }
 
     private var lineSpacing: Double { fontSize * 0.42 }
@@ -77,18 +83,51 @@ struct ParagraphText: View, Equatable {
 
     private var attributed: AttributedString {
         let ns = text as NSString
-        guard let highlight,
-              highlight.location >= 0,
-              highlight.length > 0,
-              highlight.upperBoundExclusive <= ns.length else {
-            return AttributedString(text)
+        // The old fast path, and still the common one: no formatting and no
+        // highlight means no attributed string worth the name.
+        if styles.isEmpty {
+            guard let highlight,
+                  highlight.location >= 0,
+                  highlight.length > 0,
+                  highlight.upperBoundExclusive <= ns.length else {
+                return AttributedString(text)
+            }
+            var result = AttributedString(ns.substring(to: highlight.location))
+            result += highlighted(AttributedString(ns.substring(with: highlight)))
+            result += AttributedString(ns.substring(from: highlight.upperBoundExclusive))
+            return result
         }
-        var result = AttributedString(ns.substring(to: highlight.location))
-        var word = AttributedString(ns.substring(with: highlight))
+
+        var result = AttributedString()
+        for run in RichText.runs(length: ns.length, styles: styles, highlight: highlight) {
+            var piece = AttributedString(ns.substring(with: run.range))
+            if !run.style.isEmpty { piece.swiftUI.font = font(for: run.style) }
+            if run.style.contains(.underline) { piece.swiftUI.underlineStyle = .single }
+            if run.isHighlighted { piece = highlighted(piece) }
+            result += piece
+        }
+        return result
+    }
+
+    private func highlighted(_ piece: AttributedString) -> AttributedString {
+        var word = piece
         word.swiftUI.backgroundColor = Color.accentColor.opacity(0.32)
         word.swiftUI.foregroundColor = Color.primary
-        result += word
-        result += AttributedString(ns.substring(from: highlight.upperBoundExclusive))
+        return word
+    }
+
+    /// The paragraph's own font, plus the traits the book asked for. Size,
+    /// design and weight still come from the reader — this only ever adds
+    /// emphasis, never a typeface from the book.
+    private func font(for style: TextStyle) -> Font {
+        var result = font
+        if style.contains(.monospaced) {
+            result = .system(size: isHeading ? fontSize * 1.22 : fontSize,
+                             weight: isHeading ? .semibold : .regular,
+                             design: .monospaced)
+        }
+        if style.contains(.bold) { result = result.bold() }
+        if style.contains(.italic) { result = result.italic() }
         return result
     }
 

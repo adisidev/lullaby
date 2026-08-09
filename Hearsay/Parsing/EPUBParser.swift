@@ -11,6 +11,10 @@ import ZIPFoundation
 /// `<section>`, a `<figure>`, a custom tag or bare in the body survives. It
 /// used to keep the contents of nine whitelisted tags and silently drop
 /// everything else.
+///
+/// Three subtrees are not prose and are not walked as if they were: `<br/>`
+/// (`pieces(from:)`), `<math>` (`spokenMath(_:)`) and `<svg>`
+/// (`svgText(_:)`).
 struct EPUBParser: BookParser {
     /// Elements whose boundaries end a paragraph. Everything not in here is
     /// inline: its text is folded into the surrounding paragraph rather than
@@ -23,8 +27,44 @@ struct EPUBParser: BookParser {
         "table", "tbody", "td", "tfoot", "th", "thead", "tr", "ul"
     ]
     static let headingTags: Set<String> = ["h1", "h2", "h3", "h4", "h5", "h6"]
-    /// Never contributes spoken text.
-    static let skippedTags: Set<String> = ["script", "style", "head", "title", "noscript", "svg"]
+    /// Never contributes spoken text. `annotation` and `annotation-xml` are
+    /// MathML's fallback encodings — usually TeX, which is unreadable aloud —
+    /// and `mphantom` is math that is deliberately invisible.
+    static let skippedTags: Set<String> = ["script", "style", "head", "title", "noscript",
+                                           "annotation", "annotation-xml", "mphantom"]
+
+    /// MathML that lays its arguments out in two dimensions. Read in document
+    /// order its text nodes lie: a fraction one-half says "1 2", a radical
+    /// drops the radical. Without an `alttext` these are dropped rather than
+    /// spoken wrong. Scripts (`msup` and friends) are *not* here — "x 2" for
+    /// x² and "H 2 O" for H₂O are close enough to how they are read aloud.
+    static let twoDimensionalMathTags: Set<String> = [
+        "mfrac", "msqrt", "mroot", "mtable", "mtr", "mtd", "mlabeledtr",
+        "mmultiscripts", "mstack", "mlongdiv", "msgroup", "msrow", "mscarries",
+        "menclose", "mstyle-matrix"
+    ]
+
+    /// Zero-width operators MathML uses for structure — invisible times,
+    /// function application. They are not silence to a tokenizer.
+    static let invisibleMathOperators: Set<Character> = [
+        "\u{2061}", "\u{2062}", "\u{2063}", "\u{2064}", "\u{200B}"
+    ]
+
+    /// Marks a `<br/>` in the walker's buffer. It is not a newline yet: a lone
+    /// one is a line inside a paragraph, and a run of two or more is how a
+    /// great many converted books write a paragraph break.
+    static let lineBreakSentinel: Character = "\u{2028}"
+
+    /// Inline tags worth keeping as `TextStyle` (v1.6 §4). Everything else
+    /// about the source's presentation — fonts, sizes, colours, CSS — stays
+    /// discarded: the reader owns its typography.
+    static let styleTags: [String: TextStyle] = [
+        "b": .bold, "strong": .bold,
+        "i": .italic, "em": .italic, "cite": .italic, "dfn": .italic, "var": .italic,
+        "code": .monospaced, "kbd": .monospaced, "samp": .monospaced,
+        "tt": .monospaced, "pre": .monospaced,
+        "u": .underline, "ins": .underline
+    ]
 
     /// Font-obfuscation algorithms. A book whose *fonts* are obfuscated is
     /// perfectly readable — only the glyphs are scrambled — so these must not
@@ -158,7 +198,9 @@ struct EPUBParser: BookParser {
                 ?? "Chapter \(index + 1)"
             builder.beginChapter(title: chapterTitle)
             for block in blocks {
-                guard let location = builder.append(cleaned: block.text, isHeading: block.isHeading) else { continue }
+                guard let location = builder.append(cleaned: block.text,
+                                                    isHeading: block.isHeading,
+                                                    styles: block.styles) else { continue }
                 if documentStarts[index] == nil { documentStarts[index] = location }
                 for anchor in block.anchors {
                     let key = AnchorKey(document: index, id: anchor)
@@ -217,6 +259,23 @@ struct EPUBParser: BookParser {
         var text: String
         var isHeading: Bool
         var anchors: [String] = []
+        var styles: [StyleRun] = []
+    }
+
+    /// A run of text as it came out of the markup, with the inline traits that
+    /// were active over it. Whitespace is deliberately *not* collapsed yet:
+    /// collapsing moves every style boundary, so `pieces(from:)` has to do
+    /// both at once.
+    struct Fragment {
+        var text: String
+        var style: TextStyle
+    }
+
+    /// One paragraph's worth of walked text: the text itself, and the styled
+    /// spans inside it in paragraph-local UTF-16 offsets.
+    struct Piece: Equatable {
+        var text: String
+        var styles: [StyleRun] = []
     }
 
     struct TOCEntry {
@@ -246,15 +305,15 @@ struct EPUBParser: BookParser {
     /// Depth-first text collector. A class because the recursion mutates it.
     final class BlockWalker {
         var blocks: [Block] = []
-        private var buffer = ""
+        private var buffer: [Fragment] = []
         /// Element ids seen since the last emitted block; they belong to the
         /// next paragraph, which is what a `#fragment` in the ToC points at.
         private var pendingAnchors: [String] = []
 
-        func walk(_ node: Node, isHeading: Bool) {
+        func walk(_ node: Node, isHeading: Bool, style: TextStyle = []) {
             for child in node.getChildNodes() {
                 if let text = child as? TextNode {
-                    buffer += text.getWholeText()
+                    buffer.append(Fragment(text: text.getWholeText(), style: style))
                     continue
                 }
                 guard let element = child as? Element else { continue }
@@ -262,32 +321,52 @@ struct EPUBParser: BookParser {
                 if EPUBParser.skippedTags.contains(tag) { continue }
                 if EPUBParser.isDroppedAnnotation(element, tag: tag) { continue }
                 if tag == "br" {
-                    buffer += " "
+                    buffer.append(Fragment(text: String(EPUBParser.lineBreakSentinel), style: []))
                     continue
                 }
+                // Two subtrees whose text is not prose and must not be walked
+                // as if it were.
+                if tag == "math" {
+                    record(element)
+                    buffer.append(Fragment(text: EPUBParser.spokenMath(element), style: style))
+                    continue
+                }
+                if tag == "svg" {
+                    record(element)
+                    buffer.append(Fragment(text: EPUBParser.svgText(element), style: style))
+                    continue
+                }
+                // Inline traits accumulate down the tree: `<em><strong>` is
+                // both, and a `<pre><code>` is monospaced once.
+                let inner = style.union(EPUBParser.styleTags[tag] ?? [])
                 if EPUBParser.blockTags.contains(tag) {
                     // The boundary ends whatever paragraph was being built…
                     flush(isHeading: isHeading)
                     record(element)
                     let heading = EPUBParser.headingTags.contains(tag)
-                    walk(element, isHeading: heading)
+                    walk(element, isHeading: heading, style: inner)
                     // …and so does the closing tag.
                     flush(isHeading: heading)
                 } else {
                     record(element)
-                    walk(element, isHeading: isHeading)
+                    walk(element, isHeading: isHeading, style: inner)
                 }
             }
         }
 
         func flush(isHeading: Bool) {
-            let text = buffer.collapsingWhitespace
-            buffer = ""
+            let pieces = EPUBParser.pieces(from: buffer)
+            buffer = []
             // Anchors survive an empty flush: `<div id="c2"><p>…` must attach
             // "c2" to the paragraph inside the div.
-            guard !text.isEmpty else { return }
-            blocks.append(Block(text: text, isHeading: isHeading, anchors: pendingAnchors))
-            pendingAnchors = []
+            guard !pieces.isEmpty else { return }
+            for piece in pieces {
+                blocks.append(Block(text: piece.text,
+                                    isHeading: isHeading,
+                                    anchors: pendingAnchors,
+                                    styles: piece.styles))
+                pendingAnchors = []
+            }
         }
 
         private func record(_ element: Element) {
@@ -300,6 +379,151 @@ struct EPUBParser: BookParser {
                 pendingAnchors.append(name)
             }
         }
+    }
+
+    /// Cuts a walker buffer into paragraph-sized pieces.
+    ///
+    /// A `<br/>` is ambiguous in the wild: in verse it ends a line, and in the
+    /// countless books converted from hard-wrapped plain text it ends nothing
+    /// at all. So a lone break becomes a real newline *inside* the paragraph —
+    /// the reader shows the line, the synthesiser reads straight through it,
+    /// and a stanza is still one paragraph rather than five — while a run of
+    /// two or more, which is how those same books write a paragraph break,
+    /// starts a new piece. Leading and trailing breaks contribute nothing.
+    static func pieces(from raw: String) -> [Piece] {
+        pieces(from: [Fragment(text: raw, style: [])])
+    }
+
+    /// Collapses whitespace and cuts the buffer into pieces in one pass,
+    /// carrying the style spans with it. One pass because it has to be one:
+    /// collapsing a run of spaces moves every boundary after it, so styles
+    /// recorded against the raw text would all be wrong by the time it is
+    /// clean.
+    static func pieces(from fragments: [Fragment]) -> [Piece] {
+        var pieces: [Piece] = []
+        var text = ""
+        var styles: [StyleRun] = []
+        var pendingSpace = false
+        var pendingBreaks = 0
+        var lastStyle: TextStyle = []
+
+        func append(_ character: String, _ style: TextStyle) {
+            let start = (text as NSString).length
+            text += character
+            guard !style.isEmpty else { return }
+            let length = (text as NSString).length - start
+            if var last = styles.last, last.style == style, last.upperBoundExclusive == start {
+                last.length += length
+                styles[styles.count - 1] = last
+            } else {
+                styles.append(StyleRun(location: start, length: length, style: style))
+            }
+        }
+
+        func closePiece() {
+            if !text.isEmpty { pieces.append(Piece(text: text, styles: styles)) }
+            text = ""
+            styles = []
+            pendingSpace = false
+            pendingBreaks = 0
+            lastStyle = []
+        }
+
+        for fragment in fragments {
+            for character in fragment.text {
+                if character == lineBreakSentinel {
+                    pendingBreaks += 1
+                    pendingSpace = false
+                    continue
+                }
+                if character.isWhitespace {
+                    pendingSpace = true
+                    continue
+                }
+                // A real character decides what the pending whitespace meant.
+                if pendingBreaks >= 2 {
+                    closePiece()
+                } else if pendingBreaks == 1 {
+                    if !text.isEmpty { append("\n", lastStyle.intersection(fragment.style)) }
+                } else if pendingSpace, !text.isEmpty {
+                    // The joining space belongs to both sides or neither, so
+                    // it takes what they have in common: a bold phrase stays
+                    // one run, and an underline never leaks past its word.
+                    append(" ", lastStyle.intersection(fragment.style))
+                }
+                pendingBreaks = 0
+                pendingSpace = false
+                append(String(character), fragment.style)
+                lastStyle = fragment.style
+            }
+        }
+        closePiece()
+        return pieces
+    }
+
+    /// MathML, read aloud.
+    ///
+    /// `alttext` is what the author wrote for exactly this purpose, so it
+    /// wins. Failing that, a *flat* expression — symbols, numbers and
+    /// operators in a row — is folded into the sentence, which is how it would
+    /// be read anyway. A two-dimensional one is dropped rather than spoken
+    /// wrong (`twoDimensionalMathTags`), and its TeX `<annotation>` fallback
+    /// goes with it. Before this, every `<math>` was walked as prose and the
+    /// TeX came out as glyph soup.
+    static func spokenMath(_ element: Element) -> String {
+        if let alt = attribute(element, "alttext")?.collapsingWhitespace, !alt.isEmpty {
+            return " \(alt) "
+        }
+        let descendants = (try? element.getAllElements().array()) ?? []
+        for descendant in descendants where twoDimensionalMathTags.contains(localName(descendant.tagName())) {
+            return " "
+        }
+        let text = mathText(element)
+        return text.isEmpty ? " " : " \(text) "
+    }
+
+    /// Text nodes of a flat MathML expression, one space between elements so
+    /// `<mi>x</mi><mo>=</mo><mn>2</mn>` reads "x = 2" and not "x=2", with the
+    /// invisible structural operators removed.
+    private static func mathText(_ element: Element) -> String {
+        var out = ""
+        func walk(_ node: Node) {
+            for child in node.getChildNodes() {
+                if let text = child as? TextNode {
+                    out += text.getWholeText()
+                    continue
+                }
+                guard let element = child as? Element else { continue }
+                guard !skippedTags.contains(localName(element.tagName())) else { continue }
+                out += " "
+                walk(element)
+            }
+        }
+        walk(element)
+        return out.filter { !invisibleMathOperators.contains($0) }.collapsingWhitespace
+    }
+
+    /// The words inside an `<svg>`: its `<title>`, `<desc>` and `<text>` runs,
+    /// in document order and one line each. Everything else in there is
+    /// geometry.
+    ///
+    /// SVG used to be skipped whole. That is right for a decorative drawing
+    /// and wrong for a fixed-layout book — a comic, or a scan typeset as SVG
+    /// text — where the entire page lives inside the element and skipping it
+    /// meant importing the book as "no readable text".
+    static func svgText(_ element: Element) -> String {
+        let carriers: Set<String> = ["title", "desc", "text"]
+        var runs: [String] = []
+        for descendant in ((try? element.getAllElements().array()) ?? []) {
+            let tag = localName(descendant.tagName())
+            guard carriers.contains(tag) else { continue }
+            // `text()` walks the `<tspan>`s a `<text>` is made of.
+            let text = ((try? descendant.text()) ?? "").collapsingWhitespace
+            guard !text.isEmpty else { continue }
+            runs.append(text)
+        }
+        guard !runs.isEmpty else { return "" }
+        return " " + runs.joined(separator: String(lineBreakSentinel)) + " "
     }
 
     /// Ruby readings and footnote-reference markers: visible, but nonsense

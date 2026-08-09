@@ -510,6 +510,212 @@ final class EPUBParserTests: XCTestCase {
         }
     }
 
+    // MARK: - E7: line breaks, MathML and SVG
+
+    /// A stanza is one paragraph whose lines survive as lines, and the blank
+    /// line between stanzas is a paragraph break. Reading verse as one long
+    /// run-on was the visible half of this; the other half is that a book
+    /// converted from hard-wrapped plain text writes its paragraph breaks the
+    /// same way, so a lone break must *not* split.
+    func testVerseKeepsItsLinesAndDoubleBreaksSplitParagraphs() throws {
+        let body = """
+        <p>In the desert<br/>I saw a creature, naked, bestial,<br/>Who squatted upon the ground.<br/><br/>I said: "Is it good, friend?"<br/>"It is bitter — bitter," he answered.</p>
+        """
+        let url = try makeEPUB(files: [
+            "META-INF/container.xml": Self.container,
+            "OEBPS/content.opf": Self.opf(manifest: #"    <item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>"#,
+                                          spine: #"    <itemref idref="c1"/>"#),
+            "OEBPS/c1.xhtml": Self.xhtml(body)
+        ])
+        let content = try EPUBParser().parse(url: url).content
+        let texts = content.paragraphs.map { content.paragraphText($0) }
+
+        XCTAssertEqual(texts.count, 2, "\(texts)")
+        XCTAssertEqual(texts[0], """
+        In the desert
+        I saw a creature, naked, bestial,
+        Who squatted upon the ground.
+        """)
+        XCTAssertEqual(texts[1].components(separatedBy: "\n").count, 2, texts[1])
+        // The lines are inside the paragraph, not paragraphs of their own.
+        XCTAssertFalse(content.fullText.contains("\n\n\n"), content.fullText.debugDescription)
+    }
+
+    func testPiecesRules() {
+        let sentinel = String(EPUBParser.lineBreakSentinel)
+        func texts(_ raw: String) -> [String] { EPUBParser.pieces(from: raw).map(\.text) }
+        XCTAssertEqual(texts("one line"), ["one line"])
+        XCTAssertEqual(texts("  padded   and   sloppy "), ["padded and sloppy"])
+        XCTAssertEqual(texts("a\(sentinel)b"), ["a\nb"])
+        XCTAssertEqual(texts("a \(sentinel) b"), ["a\nb"])
+        XCTAssertEqual(texts("a\(sentinel)\(sentinel)b"), ["a", "b"])
+        XCTAssertEqual(texts("\(sentinel)a\(sentinel)"), ["a"])
+        XCTAssertEqual(texts("\(sentinel)\(sentinel)"), [])
+        XCTAssertEqual(texts("   "), [])
+    }
+
+    /// `alttext` wins; a flat expression is folded into the sentence; a
+    /// two-dimensional one is dropped rather than read in the wrong order —
+    /// and its TeX fallback is never spoken either way.
+    func testMathMLIsSpokenOrDroppedButNeverGarbled() throws {
+        let body = """
+        <p>Einstein wrote <math alttext="e equals m c squared"><mi>E</mi><mo>=</mo><mi>m</mi><msup><mi>c</mi><mn>2</mn></msup></math> in 1905.</p>
+        <p>Let <math><mi>x</mi><mo>=</mo><mn>2</mn></math> and stop.</p>
+        <p>A half is <math><mfrac><mn>1</mn><mn>2</mn></mfrac></math> exactly.</p>
+        <p>TeX lives <math><semantics><mrow><mi>y</mi></mrow><annotation encoding="application/x-tex">\\frac{1}{2}</annotation></semantics></math> here.</p>
+        <p>Water is <math><msub><mi>H</mi><mn>2</mn></msub><mi>O</mi></math> still.</p>
+        """
+        let url = try makeEPUB(files: [
+            "META-INF/container.xml": Self.container,
+            "OEBPS/content.opf": Self.opf(manifest: #"    <item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>"#,
+                                          spine: #"    <itemref idref="c1"/>"#),
+            "OEBPS/c1.xhtml": Self.xhtml(body)
+        ])
+        let content = try EPUBParser().parse(url: url).content
+        let texts = content.paragraphs.map { content.paragraphText($0) }
+
+        XCTAssertEqual(texts[0], "Einstein wrote e equals m c squared in 1905.")
+        XCTAssertEqual(texts[1], "Let x = 2 and stop.")
+        // The fraction would have said "1 2"; saying nothing is the lesser lie.
+        XCTAssertEqual(texts[2], "A half is exactly.")
+        XCTAssertEqual(texts[3], "TeX lives y here.")
+        XCTAssertFalse(content.fullText.contains("frac"), content.fullText)
+        // A subscript is close enough to how it is read aloud to keep.
+        XCTAssertEqual(texts[4], "Water is H 2 O still.")
+    }
+
+    func testInvisibleMathOperatorsAreStripped() throws {
+        let body = "<p>Then <math><mi>f</mi><mo>\u{2061}</mo><mi>x</mi></math> follows.</p>"
+        let url = try makeEPUB(files: [
+            "META-INF/container.xml": Self.container,
+            "OEBPS/content.opf": Self.opf(manifest: #"    <item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>"#,
+                                          spine: #"    <itemref idref="c1"/>"#),
+            "OEBPS/c1.xhtml": Self.xhtml(body)
+        ])
+        let text = try EPUBParser().parse(url: url).content.fullText
+        XCTAssertEqual(text, "Then f x follows.")
+    }
+
+    /// A fixed-layout page — the whole thing inside one `<svg>` — used to
+    /// import as nothing at all, because SVG was skipped wholesale.
+    func testSVGTextIsReadAndAnSVGOnlyPageIsNotEmpty() throws {
+        let body = """
+        <div>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+            <title>Page four</title>
+            <image href="page4.jpg"/>
+            <text x="10" y="20">The first line of the page.</text>
+            <text x="10" y="40">And <tspan>the second</tspan> line.</text>
+            <rect x="0" y="0" width="10" height="10"/>
+          </svg>
+        </div>
+        """
+        let url = try makeEPUB(files: [
+            "META-INF/container.xml": Self.container,
+            "OEBPS/content.opf": Self.opf(manifest: #"    <item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>"#,
+                                          spine: #"    <itemref idref="c1"/>"#),
+            "OEBPS/c1.xhtml": Self.xhtml(body)
+        ])
+        let content = try EPUBParser().parse(url: url).content
+
+        XCTAssertTrue(content.fullText.contains("The first line of the page."), content.fullText)
+        XCTAssertTrue(content.fullText.contains("And the second line."), content.fullText)
+        XCTAssertTrue(content.fullText.contains("Page four"), content.fullText)
+        // Each run is a line, and the geometry contributes nothing.
+        XCTAssertEqual(content.paragraphs.count, 1)
+        XCTAssertFalse(content.fullText.contains("page4.jpg"), content.fullText)
+    }
+
+    /// A book with no text layer at all still fails, and with the error that
+    /// says why.
+    func testImageOnlyBookStillThrowsNoReadableText() throws {
+        let body = """
+        <div><svg xmlns="http://www.w3.org/2000/svg"><image href="page1.jpg"/></svg></div>
+        """
+        let url = try makeEPUB(files: [
+            "META-INF/container.xml": Self.container,
+            "OEBPS/content.opf": Self.opf(manifest: #"    <item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>"#,
+                                          spine: #"    <itemref idref="c1"/>"#),
+            "OEBPS/c1.xhtml": Self.xhtml(body)
+        ])
+        XCTAssertThrowsError(try EPUBParser().parse(url: url)) { error in
+            XCTAssertEqual(error as? ParseError, .noReadableText)
+        }
+    }
+
+    // MARK: - v1.6 §4: inline formatting survives as StyleRuns
+
+    /// The offsets are the whole point: a run recorded against the raw markup
+    /// would be wrong the moment whitespace collapsed, so `pieces(from:)`
+    /// collapses and records in one pass. Every assertion here is "the styled
+    /// substring is exactly the word the markup emphasised".
+    func testInlineStylesSurviveWithCorrectOffsets() throws {
+        let body = """
+        <p>The <em>Pequod</em> sailed, and <strong>nothing</strong> was <em>ever</em> the same.</p>
+        <p>Type <code>xcodegen generate</code> first.</p>
+        <p>A <strong><em>doubly</em></strong> marked word.</p>
+        <p>Plain from end to end.</p>
+        """
+        let url = try makeEPUB(files: [
+            "META-INF/container.xml": Self.container,
+            "OEBPS/content.opf": Self.opf(manifest: #"    <item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>"#,
+                                          spine: #"    <itemref idref="c1"/>"#),
+            "OEBPS/c1.xhtml": Self.xhtml(body)
+        ])
+        let content = try EPUBParser().parse(url: url).content
+
+        func styled(_ index: Int) -> [(String, TextStyle)] {
+            let paragraph = content.paragraphs[index]
+            let ns = content.paragraphText(paragraph) as NSString
+            return paragraph.styles.map { (ns.substring(with: $0.range), $0.style) }
+        }
+
+        XCTAssertEqual(content.paragraphText(content.paragraphs[0]),
+                       "The Pequod sailed, and nothing was ever the same.")
+        XCTAssertEqual(styled(0).map(\.0), ["Pequod", "nothing", "ever"])
+        XCTAssertEqual(styled(0).map(\.1), [.italic, .bold, .italic])
+
+        // A styled phrase stays one run: the space inside it is not a seam.
+        XCTAssertEqual(styled(1).map(\.0), ["xcodegen generate"])
+        XCTAssertEqual(styled(1).map(\.1), [.monospaced])
+
+        XCTAssertEqual(styled(2).map(\.0), ["doubly"])
+        XCTAssertEqual(styled(2).first?.1, [.bold, .italic])
+
+        XCTAssertTrue(content.paragraphs[3].styles.isEmpty)
+    }
+
+    /// Emphasis that spans a verse line break keeps going across the newline,
+    /// and every run stays inside its own paragraph.
+    func testStylesSpanLineBreaksAndStayInsideTheirParagraph() throws {
+        let body = "<p><em>One line<br/>and the next</em> then plain.<br/><br/><em>New</em> paragraph.</p>"
+        let url = try makeEPUB(files: [
+            "META-INF/container.xml": Self.container,
+            "OEBPS/content.opf": Self.opf(manifest: #"    <item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/>"#,
+                                          spine: #"    <itemref idref="c1"/>"#),
+            "OEBPS/c1.xhtml": Self.xhtml(body)
+        ])
+        let content = try EPUBParser().parse(url: url).content
+
+        XCTAssertEqual(content.paragraphs.count, 2)
+        let first = content.paragraphs[0]
+        let firstText = content.paragraphText(first) as NSString
+        XCTAssertEqual(firstText as String, "One line\nand the next then plain.")
+        XCTAssertEqual(first.styles.map { firstText.substring(with: $0.range) },
+                       ["One line\nand the next"])
+
+        let second = content.paragraphs[1]
+        let secondText = content.paragraphText(second) as NSString
+        XCTAssertEqual(second.styles.map { secondText.substring(with: $0.range) }, ["New"])
+
+        for paragraph in content.paragraphs {
+            for run in paragraph.styles {
+                XCTAssertGreaterThanOrEqual(run.location, 0)
+                XCTAssertLessThanOrEqual(run.upperBoundExclusive, paragraph.length)
+            }
+        }
+    }
+
     func testMalformedArchiveThrows() throws {
         let bogus = workDirectory.appendingPathComponent("broken.epub")
         try Data("this is definitely not a zip file".utf8).write(to: bogus)

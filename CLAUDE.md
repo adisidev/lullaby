@@ -136,7 +136,14 @@ xcodebuild -project Hearsay.xcodeproj -scheme Hearsay \
   Never introduce `String.Index` or Character offsets into that pipeline.
 - **Reader highlight is per-paragraph.** `ParagraphText` is `Equatable` and
   only the current paragraph builds an `AttributedString`. Never build an
-  attributed string for the whole book.
+  attributed string for the whole book. (With rich formatting on, a paragraph
+  that carries `StyleRun`s also builds one — but only the ones `LazyVStack`
+  has materialised, and `styles` is part of `==` so it still doesn't rebuild
+  them. A paragraph with no styles takes the old path exactly.)
+- **Inline formatting is visual only.** `TextStyle` is four traits, not a
+  stylesheet, and nothing about it reaches the synthesiser — `AVSpeechUtterance`
+  has no SSML. `RichText.runs` owns the range arithmetic; keep it pure and
+  keep its tests, because a boundary off by one is a drifting word highlight.
 - **On a PDF page the highlight is an annotation**, owned by
   `PDFHighlightLayer` as `(annotation, page)` pairs.
   `PDFView.highlightedSelections` does not invalidate the previous

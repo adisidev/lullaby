@@ -493,12 +493,27 @@ struct ReaderView: View {
                 } label: {
                     Label("Keyboard Shortcuts", systemImage: "questionmark.circle")
                 }
+                if !usesPDFPages {
+                    Divider()
+                    richFormattingToggle
+                }
             } label: {
                 Label("More", systemImage: "ellipsis.circle")
             }
             .disabled(isLoading || loadError != nil)
         }
         #else
+        if !usesPDFPages {
+            ToolbarItem {
+                Menu {
+                    richFormattingToggle
+                } label: {
+                    Label("Text options", systemImage: "textformat")
+                }
+                .help("Text options")
+                .disabled(isLoading || loadError != nil)
+            }
+        }
         ToolbarItem {
             Button {
                 showHelp.toggle()
@@ -509,6 +524,15 @@ struct ReaderView: View {
             .disabled(isLoading || loadError != nil)
         }
         #endif
+    }
+
+    /// Only offered for reflowed text: a PDF is shown as its own pages, which
+    /// already carry the book's formatting (v1.6 §4).
+    private var richFormattingToggle: some View {
+        @Bindable var appState = appState
+        return Toggle(isOn: $appState.richFormattingEnabled) {
+            Label("Rich Formatting", systemImage: "bold.italic.underline")
+        }
     }
 
     // MARK: - Per-book voice and speed (v1.5 §G3)
@@ -761,6 +785,7 @@ struct ReaderView: View {
                                           isHeading: paragraph.isHeading,
                                           highlight: engine.highlightRange(inParagraph: paragraph),
                                           fontSize: appState.readerFontSize,
+                                          styles: appState.richFormattingEnabled ? paragraph.styles : [],
                                           onTap: { fraction, play in
                                               jump(to: paragraph, fraction: fraction, play: play)
                                           },

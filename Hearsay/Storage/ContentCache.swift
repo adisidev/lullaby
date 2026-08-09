@@ -25,7 +25,11 @@ enum ContentCache {
     ///   chapters from the nav/NCX table of contents. Every cached EPUB is
     ///   both shorter (markers) and longer (recovered text) than it was, and
     ///   its chapter offsets moved.
-    static let version = 5
+    /// - 6: v1.6 — `<br/>` becomes a line rather than a space, MathML is
+    ///   spoken or dropped instead of walked as prose, SVG text is read, and
+    ///   paragraphs carry `StyleRun`s. The text of a cached EPUB changed and
+    ///   its styles are missing entirely.
+    static let version = 6
 
     private struct Envelope: Codable {
         var version: Int

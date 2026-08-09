@@ -16,14 +16,70 @@ struct Chapter: Codable, Hashable, Identifiable {
     var range: NSRange { NSRange(location: location, length: length) }
 }
 
+/// Inline formatting a source document carried and the reader can show.
+///
+/// Deliberately a tiny set of *traits*, not a stylesheet: the reader owns its
+/// own typography (font, size, colour, spacing) and always will, so the only
+/// things worth keeping are the ones that change the meaning of the words —
+/// emphasis, strength, code. Nothing here reaches the synthesiser:
+/// `AVSpeechUtterance` has no SSML and no emphasis, so this is a visual
+/// feature and is documented as one.
+struct TextStyle: OptionSet, Codable, Hashable, Sendable {
+    let rawValue: Int
+    init(rawValue: Int) { self.rawValue = rawValue }
+
+    static let bold = TextStyle(rawValue: 1 << 0)
+    static let italic = TextStyle(rawValue: 1 << 1)
+    static let monospaced = TextStyle(rawValue: 1 << 2)
+    static let underline = TextStyle(rawValue: 1 << 3)
+}
+
+/// A styled span, in **paragraph-local** UTF-16 offsets.
+///
+/// Paragraph-local rather than global on purpose: the reader hands one
+/// paragraph at a time to `ParagraphText`, which is the only thing that reads
+/// these, and a run that is relative to its paragraph survives any change to
+/// the text around it.
+struct StyleRun: Codable, Hashable, Sendable {
+    var location: Int
+    var length: Int
+    var style: TextStyle
+
+    var range: NSRange { NSRange(location: location, length: length) }
+    var upperBoundExclusive: Int { location + length }
+}
+
 struct Paragraph: Codable, Hashable, Identifiable {
     var index: Int
     var location: Int
     var length: Int
     var isHeading: Bool
+    /// Inline formatting inside this paragraph. Empty for PDFs, and empty for
+    /// EPUBs whose markup carried none.
+    var styles: [StyleRun] = []
 
     var id: Int { index }
     var range: NSRange { NSRange(location: location, length: length) }
+
+    /// Hand-written so a cache written before styles existed still decodes.
+    /// `ContentCache.version` would discard it anyway; this keeps that a
+    /// version decision rather than a decoding failure.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        index = try container.decode(Int.self, forKey: .index)
+        location = try container.decode(Int.self, forKey: .location)
+        length = try container.decode(Int.self, forKey: .length)
+        isHeading = try container.decode(Bool.self, forKey: .isHeading)
+        styles = try container.decodeIfPresent([StyleRun].self, forKey: .styles) ?? []
+    }
+
+    init(index: Int, location: Int, length: Int, isHeading: Bool, styles: [StyleRun] = []) {
+        self.index = index
+        self.location = location
+        self.length = length
+        self.isHeading = isHeading
+        self.styles = styles
+    }
 }
 
 struct BookContent: Codable, Hashable {
@@ -125,7 +181,7 @@ final class BookContentBuilder {
     /// UTF-16 location it landed at, which is what the PDF pipeline needs to
     /// rebase its clean↔raw segments into global coordinates.
     @discardableResult
-    func append(cleaned: String, isHeading: Bool = false) -> Int? {
+    func append(cleaned: String, isHeading: Bool = false, styles: [StyleRun] = []) -> Int? {
         guard !cleaned.isEmpty else { return nil }
         if text.length > 0 {
             text.append(Self.paragraphSeparator)
@@ -136,7 +192,8 @@ final class BookContentBuilder {
         paragraphs.append(Paragraph(index: paragraphs.count,
                                     location: location,
                                     length: length,
-                                    isHeading: isHeading))
+                                    isHeading: isHeading,
+                                    styles: styles.filter { $0.length > 0 && $0.upperBoundExclusive <= length }))
         if openChapter?.location == nil { openChapter?.location = location }
         return location
     }

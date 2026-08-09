@@ -4,7 +4,9 @@ A macOS + iOS app that reads PDFs and EPUBs aloud with native system voices,
 a follow-along word cursor, speed control, RSVP mode, folders, iCloud sync
 and a deterministic time-remaining estimate. There is a sleep timer, voices
 can be auditioned before they are chosen, each book remembers its own voice
-and speed, and the library is searchable and sortable.
+and speed, and the library is searchable and sortable. An EPUB's own emphasis
+— italics, bold, code — is shown in the reflowed text, and can be switched
+off.
 
 Full behavioural spec: [`docs/SPEC.md`](docs/SPEC.md).
 
