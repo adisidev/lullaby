@@ -57,7 +57,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.books
-        NSHumanReadableCopyright: ""
+        NSHumanReadableCopyright: "Copyright © 2026 Aditya Singhania. All rights reserved."
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen:
           UIColorName: ""
