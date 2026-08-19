@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="Hearsay/Assets.xcassets/AppIcon.appiconset/icon_256.png" alt="" width="160">
+</p>
+
 # hearsay
 
 A macOS + iOS app that reads PDFs and EPUBs aloud with native system voices,
