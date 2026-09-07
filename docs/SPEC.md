@@ -142,7 +142,10 @@ AVSpeechSynthesizerDelegate`.
   paragraph changes, only while `isFollowing`. Any user-initiated scroll
   gesture sets `isFollowing = false` and shows a "Resume following" capsule
   button; tapping it re-centers and re-enables.
-- Tap-to-jump: tap gesture on a paragraph → hit-test the tapped word.
+- Tap-to-jump: **double** tap gesture on a paragraph → hit-test the tapped
+  word, and read on from it. A single tap does nothing: a drag-scroll that
+  barely moves is delivered as a tap, so a seeking single tap meant brushing
+  the page lost your place.
   SwiftUI `Text` has no character hit-testing; implement pragmatically —
   tap location → fraction of paragraph height → approximate character offset
   within the paragraph's range, snapped to the nearest word start. (Document

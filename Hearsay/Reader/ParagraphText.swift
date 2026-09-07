@@ -20,10 +20,10 @@ struct ParagraphText: View, Equatable {
     /// off — the view doesn't know which, and doesn't need to. An empty list
     /// costs exactly what it did before: one plain `Text` per paragraph.
     var styles: [StyleRun] = []
-    /// Reports where in the paragraph the user tapped, as a 0...1 fraction of
-    /// the paragraph's text, plus whether it was a double tap — which means
-    /// "jump here *and* start reading", where a single tap only seeks.
-    var onTap: (Double, Bool) -> Void = { _, _ in }
+    /// Reports where in the paragraph the user **double** tapped, as a 0...1
+    /// fraction of the paragraph's text. Only a double tap reports anything;
+    /// see `tapGesture`.
+    var onTap: (Double) -> Void = { _ in }
     /// The paragraph's rendered height. `ReaderView` only cares whether the
     /// paragraph being read is taller than the viewport — a paragraph that is
     /// needs follow-along to scroll *inside* it, not just to its top.
@@ -60,19 +60,18 @@ struct ParagraphText: View, Equatable {
             .accessibilityLabel(text)
     }
 
-    /// Single tap seeks; double tap seeks *and* plays.
+    /// **Only** a double tap moves the cursor, and it also starts reading.
     ///
-    /// The two are recognised **simultaneously**, deliberately: making the
-    /// single tap wait for the double tap to fail would put a ~250 ms delay on
-    /// every ordinary tap-to-jump. So the first tap of a double tap seeks (as
-    /// it always did) and the second one adds the play — the same order the
-    /// PDF reader's two click recognisers produce.
+    /// A single tap deliberately does nothing. It used to seek, which cost
+    /// nothing to recognise but made the reading position fragile: a scroll
+    /// that begins as a nearly-still touch on the text is delivered as a tap,
+    /// so brushing the page to read ahead would silently move the cursor and
+    /// lose your place. Requiring two taps makes moving the cursor something
+    /// you can only do on purpose. Nothing is lost — the "Resume following"
+    /// pill is what brings the viewport back to the cursor.
     private var tapGesture: some Gesture {
         SpatialTapGesture(count: 2, coordinateSpace: .local)
-            .onEnded { value in onTap(fraction(at: value.location), true) }
-            .simultaneously(with:
-                SpatialTapGesture(count: 1, coordinateSpace: .local)
-                    .onEnded { value in onTap(fraction(at: value.location), false) })
+            .onEnded { value in onTap(fraction(at: value.location)) }
     }
 
     private var font: Font {

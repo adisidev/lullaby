@@ -47,21 +47,15 @@ struct PDFReaderView: View {
                       recenterToken: recenterToken,
                       keyHandler: keyHandler,
                       onUserScroll: { if isFollowing { isFollowing = false } },
-                      onJump: { offset in
-                          engine.seek(toOffset: offset)
-                          onUserMove()
-                      },
                       onJumpAndPlay: { offset in
                           // Double click/tap: read from here, whatever the
-                          // transport was doing.
+                          // transport was doing. It is the only gesture that
+                          // moves the cursor — see `handleDoubleTap`.
                           //
-                          // The *first* click of that double click already
-                          // seeked here, and a seek during playback restarts
-                          // the utterance. Playing again from the same word
-                          // would restart it a second time — an audible
-                          // stutter for no change of position — so when the
-                          // engine is already reading this very word, the
-                          // second click has nothing left to do.
+                          // Double-tapping the word already being spoken is
+                          // left alone: `play(from:)` would restart the
+                          // utterance from where it already is, which is an
+                          // audible stutter for no change of position.
                           let alreadyHere = engine.isPlaying
                               && engine.currentWordRange.map { NSLocationInRange(offset, $0) } == true
                           if !alreadyHere { engine.play(from: offset) }
@@ -102,9 +96,8 @@ struct PDFPageReader {
     let recenterToken: Int
     let keyHandler: (Character, Bool) -> Bool
     let onUserScroll: () -> Void
-    /// Reports a clean offset the user clicked on.
-    let onJump: (Int) -> Void
-    /// The same, from a double click/tap: seek *and* play.
+    /// Reports the clean offset the user **double** clicked/tapped on: seek
+    /// *and* play. A single click/tap reports nothing.
     let onJumpAndPlay: (Int) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
@@ -119,21 +112,15 @@ struct PDFPageReader {
             coordinator?.parent.keyHandler(character, isRepeat) ?? false
         }
 
-        // Single click/tap seeks; double click/tap seeks *and* plays. The two
-        // recognisers run simultaneously on purpose — the single one is never
-        // made to wait for the double one to fail, because that would put a
-        // double-click-interval delay on every ordinary tap-to-jump. So a
-        // double click fires the seek on its first click and adds the play on
-        // its second.
+        // Only a double click/tap moves the cursor. There is deliberately no
+        // single-click recogniser: a drag-scroll that barely moves arrives as
+        // a tap, so a single tap that seeked meant brushing the page to read
+        // ahead could silently lose your place. Two taps is a thing you can
+        // only do on purpose, and it is the same gesture in both readers —
+        // see `ParagraphText.tapGesture`.
         #if os(iOS)
         view.usePageViewController(false)
         view.backgroundColor = .secondarySystemBackground
-        let tap = UITapGestureRecognizer(target: coordinator,
-                                         action: #selector(Coordinator.handleTap(_:)))
-        tap.cancelsTouchesInView = false
-        tap.delegate = coordinator
-        view.addGestureRecognizer(tap)
-
         let doubleTap = UITapGestureRecognizer(target: coordinator,
                                                action: #selector(Coordinator.handleDoubleTap(_:)))
         doubleTap.numberOfTapsRequired = 2
@@ -142,16 +129,10 @@ struct PDFPageReader {
         view.addGestureRecognizer(doubleTap)
         #else
         view.backgroundColor = .windowBackgroundColor
-        let click = NSClickGestureRecognizer(target: coordinator,
-                                             action: #selector(Coordinator.handleTap(_:)))
-        // Don't swallow PDFView's own mouse handling (drag-scroll, selection).
-        click.delaysPrimaryMouseButtonEvents = false
-        click.delegate = coordinator
-        view.addGestureRecognizer(click)
-
         let doubleClick = NSClickGestureRecognizer(target: coordinator,
                                                    action: #selector(Coordinator.handleDoubleTap(_:)))
         doubleClick.numberOfClicksRequired = 2
+        // Don't swallow PDFView's own mouse handling (drag-scroll, selection).
         doubleClick.delaysPrimaryMouseButtonEvents = false
         doubleClick.delegate = coordinator
         view.addGestureRecognizer(doubleClick)
@@ -556,15 +537,9 @@ struct PDFPageReader {
 
         // MARK: Click-to-jump
 
-        @objc func handleTap(_ recognizer: PlatformGestureRecognizer) {
-            guard let view, let clean = cleanOffset(at: recognizer.location(in: view)) else { return }
-            programmaticUntil = Date().addingTimeInterval(0.6)
-            parent.onJump(clean)
-        }
-
-        /// The second click/tap of a double. The first one already seeked
-        /// (`handleTap` above fires on it), so all this adds is playback —
-        /// which it starts unconditionally, including from paused.
+        /// The only gesture that moves the cursor: seek here and read on,
+        /// including from paused. A single click/tap is deliberately inert —
+        /// see `PDFPageReader.makeView`.
         @objc func handleDoubleTap(_ recognizer: PlatformGestureRecognizer) {
             clearPDFViewSelection()
             guard let view, let clean = cleanOffset(at: recognizer.location(in: view)) else { return }

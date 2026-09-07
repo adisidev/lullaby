@@ -786,8 +786,8 @@ struct ReaderView: View {
                                           highlight: engine.highlightRange(inParagraph: paragraph),
                                           fontSize: appState.readerFontSize,
                                           styles: appState.richFormattingEnabled ? paragraph.styles : [],
-                                          onTap: { fraction, play in
-                                              jump(to: paragraph, fraction: fraction, play: play)
+                                          onTap: { fraction in
+                                              jump(to: paragraph, fraction: fraction)
                                           },
                                           onHeightChange: { height in
                                               noteParagraphHeight(height, at: paragraph.index)
@@ -930,19 +930,15 @@ struct ReaderView: View {
             : (content?.paragraphText(paragraph) ?? "")
     }
 
-    /// Tap-to-jump: geometric approximation inside the paragraph, snapped to
-    /// the nearest word start.
+    /// Double-tap-to-jump: geometric approximation inside the paragraph,
+    /// snapped to the nearest word start.
     ///
-    /// `play` comes from a double tap and always starts playback, even from
-    /// paused — "read from here" is the whole point of double-tapping a word.
-    /// A single tap only moves the cursor and leaves the transport alone.
-    private func jump(to paragraph: Paragraph, fraction: Double, play: Bool) {
+    /// Playback always starts, even from paused — "read from here" is the
+    /// whole point of double-tapping a word, and a double tap is now the only
+    /// gesture that moves the cursor at all.
+    private func jump(to paragraph: Paragraph, fraction: Double) {
         let approximate = paragraph.location + Int(fraction * Double(paragraph.length))
-        if play {
-            engine.play(from: approximate)
-        } else {
-            engine.seek(toOffset: approximate)
-        }
+        engine.play(from: approximate)
         userMoved()
     }
 }
